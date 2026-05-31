@@ -222,7 +222,7 @@ Additional rules:
 
 ```mermaid
 flowchart TB
-    U["User / External Trigger<br/>Submit Xiaohongshu or WeChat article link"] --> CA["Channel Adapter<br/>WeChat implementation pending research"]
+    U["User / External Trigger<br/>Submit Xiaohongshu or WeChat article link"] --> CA["Channel Adapter<br/>V0.1: WeCom custom application"]
 
     CA --> IN["Task Intake<br/>User identity / Link validation / Platform detection / Immediate intent"]
 
@@ -283,7 +283,7 @@ flowchart TB
 
 ## 7. Channel Strategy
 
-The WeChat implementation is intentionally undecided.
+The V0.1 internal self-use channel is a WeCom custom application. The later external-user channel remains intentionally undecided.
 
 Candidate channels:
 
@@ -366,9 +366,8 @@ Planned for V0.3:
 
 The following decisions intentionally remain open:
 
-1. Which WeChat channel should be used for V0.1 and later paid validation?
+1. Which official external-user WeChat channel should be used for later paid validation?
 2. Which parsing implementation provides a reliable and compliant path for Xiaohongshu?
 3. Which parsing implementation provides a reliable and compliant path for WeChat Official Account articles?
 4. How should source-text citation granularity be represented in user-facing answers?
 5. Which storage, scheduler, and model stack should be selected for implementation?
-
