@@ -1,8 +1,12 @@
 .DS_Store
 .env
 .env.*
+!.env.example
 node_modules/
 __pycache__/
 .venv/
 dist/
 build/
+*.egg-info/
+.pytest_cache/
+data/
