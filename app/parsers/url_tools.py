@@ -3,7 +3,15 @@ from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from app.parsers.base import SourcePlatform
 
-URL_PATTERN = re.compile(r"https?://[^\s<>'\"\]\)]+")
+URL_PATTERN = re.compile(
+    r"(?:"
+    r"https?://[^\s<>'\"\]\)]+"
+    r"|"
+    r"(?:mp\.weixin\.qq\.com|(?:www\.)?xiaohongshu\.com|(?:www\.)?xhslink\.com)"
+    r"[^\s<>'\"\]\)]*"
+    r")",
+    re.IGNORECASE,
+)
 XIAOHONGSHU_TRACKING_KEYS = {
     "app_platform",
     "app_version",
@@ -20,7 +28,10 @@ XIAOHONGSHU_TRACKING_KEYS = {
 
 def extract_first_url(text: str) -> str | None:
     match = URL_PATTERN.search(text)
-    return match.group(0).rstrip(".,;!?，。；！？") if match else None
+    if not match:
+        return None
+    url = match.group(0).rstrip(".,;!?，。；！？")
+    return url if url.lower().startswith(("http://", "https://")) else f"https://{url}"
 
 
 def detect_platform(url: str) -> SourcePlatform:

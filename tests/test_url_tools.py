@@ -8,6 +8,19 @@ def test_extract_first_url_from_shared_text() -> None:
     assert extract_first_url(text) == "https://mp.weixin.qq.com/s/abc123"
 
 
+def test_extract_first_url_adds_https_for_feishu_xiaohongshu_share() -> None:
+    text = "xiaohongshu.com/discovery/item/123?app_platform=ios&share_id=456"
+
+    assert extract_first_url(text) == (
+        "https://xiaohongshu.com/discovery/item/123"
+        "?app_platform=ios&share_id=456"
+    )
+
+
+def test_extract_first_url_ignores_unsupported_bare_domain() -> None:
+    assert extract_first_url("example.com/article") is None
+
+
 def test_detect_platform_for_supported_sources() -> None:
     assert (
         detect_platform("https://mp.weixin.qq.com/s/abc")
