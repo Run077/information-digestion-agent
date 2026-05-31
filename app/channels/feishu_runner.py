@@ -6,6 +6,7 @@ from app.models.base import SessionLocal, create_all_tables
 from app.orchestration.content_pipeline import ContentPipeline
 from app.services.command_service import reply_for_text
 from app.services.message_service import save_incoming_message
+from app.services.learning_service import preview_latest_learning_questions
 from app.services.telemetry import record_audit, record_trace
 from app.settings import get_settings
 
@@ -22,11 +23,15 @@ async def handle_feishu_message(message: IncomingMessage) -> None:
         logger.info("Ignoring duplicate Feishu message %s", message.external_message_id)
         return
 
-    with SessionLocal() as session:
-        outcome = await content_pipeline.process_text(
-            session, user_id=message.sender_id, text=message.text
-        )
-    reply = outcome.reply if outcome.handled else reply_for_text(message.text)
+    if message.text.strip() == "查看学习题":
+        with SessionLocal() as session:
+            reply = preview_latest_learning_questions(session, message.sender_id)
+    else:
+        with SessionLocal() as session:
+            outcome = await content_pipeline.process_text(
+                session, user_id=message.sender_id, text=message.text
+            )
+        reply = outcome.reply if outcome.handled else reply_for_text(message.text)
     await feishu_channel.send_text(message.chat_id, reply)
     with SessionLocal() as session:
         record_trace(

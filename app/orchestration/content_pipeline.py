@@ -12,6 +12,7 @@ from app.parsers.base import ParseResult, SourcePlatform, SourceType
 from app.parsers.registry import ParserRegistry
 from app.parsers.url_tools import detect_platform, extract_first_url, normalize_url
 from app.services.telemetry import record_audit, record_trace
+from app.services.learning_service import LearningQuestionService
 
 QUEUE_BY_CONFIDENCE = {
     ConfidenceLevel.A: "deep_learning_candidate",
@@ -35,9 +36,11 @@ class ContentPipeline:
         self,
         registry: ParserRegistry | None = None,
         classifier: ContentClassifier | None = None,
+        learning_service: LearningQuestionService | None = None,
     ) -> None:
         self.registry = registry or ParserRegistry()
         self.classifier = classifier or ContentClassifier(MockBrainProvider())
+        self.learning_service = learning_service or LearningQuestionService()
 
     async def process_text(
         self, session: Session, *, user_id: str, text: str
@@ -152,6 +155,8 @@ class ContentPipeline:
                     "queue_type": content.queue_type,
                 },
             )
+            if classification.succeeded and content.queue_type == "deep_learning":
+                await self.learning_service.generate_for_content(session, content)
         record_trace(
             session,
             stage="orchestration",

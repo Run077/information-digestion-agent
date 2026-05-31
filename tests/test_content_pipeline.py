@@ -69,10 +69,12 @@ def test_pipeline_routes_complete_article_to_deep_learning_candidate() -> None:
         assert {trace.event_type for trace in traces} == {
             "classification_accepted",
             "content_routed",
+            "learning_questions_ready",
         }
         assert {audit.action for audit in audits} == {
             "classification_accepted",
             "content_accepted",
+            "learning_questions_ready",
         }
 
 

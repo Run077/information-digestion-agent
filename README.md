@@ -91,6 +91,14 @@ classification after parsing. The first provider is a deterministic local Mock
 Provider so that routing, governance rejection, fallback, Trace, and Audit
 behavior can be validated before external model credentials are introduced.
 
+For verified `A`-level Deep Learning content, Stage 3.2 prepares three cited
+learning questions with a deterministic local generator. Preview the latest
+verified set from Feishu with:
+
+```text
+查看学习题
+```
+
 After receiving one message, copy its chat ID into `FEISHU_TEST_CHAT_ID` and verify proactive delivery:
 
 ```bash
