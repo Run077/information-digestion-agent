@@ -4,6 +4,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.brain.classifier import ContentClassifier
+from app.brain.provider import MockBrainProvider
 from app.governance.confidence import ConfidenceLevel, assign_confidence
 from app.models.content import Content, ParseAttempt
 from app.parsers.base import ParseResult, SourcePlatform, SourceType
@@ -29,8 +31,13 @@ class PipelineOutcome:
 
 
 class ContentPipeline:
-    def __init__(self, registry: ParserRegistry | None = None) -> None:
+    def __init__(
+        self,
+        registry: ParserRegistry | None = None,
+        classifier: ContentClassifier | None = None,
+    ) -> None:
         self.registry = registry or ParserRegistry()
+        self.classifier = classifier or ContentClassifier(MockBrainProvider())
 
     async def process_text(
         self, session: Session, *, user_id: str, text: str
@@ -100,12 +107,57 @@ class ContentPipeline:
                 error_message=result.error_message,
             )
         )
+        classification = None
+        if confidence in {ConfidenceLevel.A, ConfidenceLevel.B}:
+            classification = await self.classifier.classify(content)
+            record_trace(
+                session,
+                stage="agent_brain",
+                event_type=(
+                    "classification_accepted"
+                    if classification.succeeded
+                    else "classification_fallback"
+                ),
+                input_summary=f"{content.title}\n{content.source_text[:500]}",
+                output_summary=(
+                    f"{content.content_type}:{content.queue_type}:"
+                    f"{content.value_score}:{content.timeliness_score}"
+                    if classification.succeeded
+                    else classification.error
+                ),
+                metadata={
+                    "content_id": content.id,
+                    "provider": classification.provider_name,
+                    "provider_version": classification.provider_version,
+                },
+            )
+            record_audit(
+                session,
+                actor="system",
+                action=(
+                    "classification_accepted"
+                    if classification.succeeded
+                    else "classification_fallback"
+                ),
+                entity_type="content",
+                entity_id=str(content.id),
+                reason=(
+                    content.classification_reason
+                    if classification.succeeded
+                    else classification.error
+                ),
+                metadata={
+                    "provider": classification.provider_name,
+                    "provider_version": classification.provider_version,
+                    "queue_type": content.queue_type,
+                },
+            )
         record_trace(
             session,
             stage="orchestration",
             event_type="content_routed",
             input_summary=normalized_url,
-            output_summary=f"{platform.value}:{confidence.value}:{queue_type}",
+            output_summary=f"{platform.value}:{confidence.value}:{content.queue_type}",
             metadata={
                 "content_id": content.id,
                 "parser": result.parser_name,
@@ -123,16 +175,16 @@ class ContentPipeline:
             metadata={
                 "source_platform": platform.value,
                 "confidence_level": confidence.value,
-                "queue_type": queue_type,
+                "queue_type": content.queue_type,
             },
         )
         session.commit()
         return PipelineOutcome(
             handled=True,
-            reply=_reply_for(platform, confidence),
+            reply=_reply_for(platform, confidence, content.queue_type),
             content_id=content.id,
             confidence_level=confidence,
-            queue_type=queue_type,
+            queue_type=content.queue_type,
         )
 
 
@@ -149,16 +201,28 @@ def _unsupported_result(url: str) -> ParseResult:
     )
 
 
-def _reply_for(platform: SourcePlatform, confidence: ConfidenceLevel) -> str:
+def _reply_for(
+    platform: SourcePlatform, confidence: ConfidenceLevel, queue_type: str
+) -> str:
     if platform == SourcePlatform.UNSUPPORTED:
         return (
             "已收下链接。目前 V0.1 先支持小红书和微信公众号内容解析，"
             "我会先保存这条链接。"
         )
     if confidence == ConfidenceLevel.A:
-        return "已收下。内容已完整解析，我会在合适的时间提醒你。"
+        return f"已收下。内容已完整解析，并已进入 {_queue_label(queue_type)}。"
     if confidence == ConfidenceLevel.B:
         return "已收下。内容只读取到部分信息，我会谨慎处理。"
     if confidence == ConfidenceLevel.C:
         return "这条内容暂时无法完整读取。你可以补充截图或复制正文；否则我会先保存链接。"
     return "已收下链接。暂时没有读取到可用内容，我会先放入归档。"
+
+
+def _queue_label(queue_type: str) -> str:
+    return {
+        "deep_learning": "深度学习队列",
+        "deep_learning_candidate": "深度学习候选队列",
+        "quick_awareness": "快速知晓队列",
+        "low_value_archive": "低价值归档",
+        "pending_completion": "待补充队列",
+    }.get(queue_type, "待处理队列")

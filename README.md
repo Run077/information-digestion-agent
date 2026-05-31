@@ -86,6 +86,11 @@ evidence. The first queue routing is intentionally conservative:
 - `C`: `pending_completion`
 - `D`: `low_value_archive`
 
+For `A/B` content, the Stage 3 Agent Brain now applies a verified semantic
+classification after parsing. The first provider is a deterministic local Mock
+Provider so that routing, governance rejection, fallback, Trace, and Audit
+behavior can be validated before external model credentials are introduced.
+
 After receiving one message, copy its chat ID into `FEISHU_TEST_CHAT_ID` and verify proactive delivery:
 
 ```bash
