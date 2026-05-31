@@ -1,6 +1,14 @@
 from app.models.audit import AuditEvent
+from app.models.content import Content, ParseAttempt
 from app.models.job import Job
 from app.models.message import ChannelMessage
 from app.models.trace import TraceEvent
 
-__all__ = ["AuditEvent", "ChannelMessage", "Job", "TraceEvent"]
+__all__ = [
+    "AuditEvent",
+    "ChannelMessage",
+    "Content",
+    "Job",
+    "ParseAttempt",
+    "TraceEvent",
+]

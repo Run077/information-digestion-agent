@@ -21,6 +21,6 @@ SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
 
 def create_all_tables() -> None:
-    from app.models import audit, job, message, trace  # noqa: F401
+    from app.models import audit, content, job, message, trace  # noqa: F401
 
     Base.metadata.create_all(engine)

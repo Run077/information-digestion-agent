@@ -4,7 +4,8 @@ An Agent that helps users digest saved content, reduce missed information, and l
 
 ## Current Stage
 
-The project is implementing the first V0.1 Harness skeleton.
+The V0.1 Harness skeleton now receives Feishu messages, stores them durably, and
+routes shared links through source-specific parsers with trace and audit records.
 
 ## Documents
 
@@ -14,7 +15,8 @@ The project is implementing the first V0.1 Harness skeleton.
 
 ## Next Step
 
-Run the local skeleton and connect the Feishu bot.
+Send real Xiaohongshu and WeChat Official Account article links to the Feishu bot
+and review the parser outcomes before adding semantic triage.
 
 ## Local Setup
 
@@ -64,11 +66,25 @@ FEISHU_APP_ID=cli_xxxxxxxxxxxxxxxx
 FEISHU_APP_SECRET=replace_with_your_local_secret
 ```
 
-The application uses the official Feishu Python SDK channel module to establish a WebSocket long connection. After startup, send a direct message to the Feishu bot. The first implemented response is:
+The application uses the official Feishu Python SDK channel module to establish a WebSocket long connection. After startup, send a direct message to the Feishu bot. Plain text receives the basic acknowledgement:
 
 ```text
 已收下。我会整理好，在合适的时间提醒你。
 ```
+
+Shared links are normalized and routed separately:
+
+- WeChat Official Account articles: extract public title, author, publish time, and body.
+- Xiaohongshu links: best-effort extraction from the public share page.
+- Other sources: preserve the link in the archive without pretending it was parsed.
+
+Each accepted link receives an A/B/C/D confidence level based on recovered source
+evidence. The first queue routing is intentionally conservative:
+
+- `A`: `deep_learning_candidate`
+- `B`: `quick_awareness`
+- `C`: `pending_completion`
+- `D`: `low_value_archive`
 
 After receiving one message, copy its chat ID into `FEISHU_TEST_CHAT_ID` and verify proactive delivery:
 
