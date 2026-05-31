@@ -222,7 +222,7 @@ Additional rules:
 
 ```mermaid
 flowchart TB
-    U["User / External Trigger<br/>Submit Xiaohongshu or WeChat article link"] --> CA["Channel Adapter<br/>V0.1: WeCom custom application"]
+    U["User / External Trigger<br/>Submit Xiaohongshu or WeChat article link"] --> CA["Channel Adapter<br/>V0.1: Feishu custom app bot"]
 
     CA --> IN["Task Intake<br/>User identity / Link validation / Platform detection / Immediate intent"]
 
@@ -264,7 +264,7 @@ flowchart TB
 | Harness Layer | V0.1 Responsibility |
 | --- | --- |
 | User / External Trigger | Receive shared links and user commands |
-| Channel Adapter | Normalize input and output across possible WeChat channels |
+| Channel Adapter | Normalize input and output across Feishu and possible later channels |
 | Task Intake | Validate link, identify source, detect immediate user intent |
 | Lifecycle Orchestration | Drive parsing, fallback, scoring, routing, delivery, and feedback loops |
 | Context | Assemble the minimum relevant information for each task |
@@ -283,7 +283,7 @@ flowchart TB
 
 ## 7. Channel Strategy
 
-The V0.1 internal self-use channel is a WeCom custom application. The later external-user channel remains intentionally undecided.
+The V0.1 internal self-use channel is a Feishu custom application bot. The later external-user channel remains intentionally undecided.
 
 Candidate channels:
 
@@ -291,6 +291,7 @@ Candidate channels:
 - WeCom application or customer-service channel
 - WeChat Official Account
 - Mini Program with subscription messages
+- Feishu store application
 
 The architecture uses a Channel Adapter so the Harness core does not depend on one channel.
 
