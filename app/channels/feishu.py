@@ -41,6 +41,12 @@ class FeishuChannelAdapter:
         logger.info("Connecting Feishu channel")
         await self._channel.connect()
 
+    def run_forever(self) -> None:
+        if self._channel is None:
+            self._channel = self._build_channel()
+        logger.info("Starting Feishu channel")
+        self._channel.start()
+
     async def send_text(self, chat_id: str, text: str) -> None:
         if self._channel is None:
             self._channel = self._build_channel()

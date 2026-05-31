@@ -36,7 +36,13 @@ Start the HTTP health service:
 
 Open [http://127.0.0.1:8000/health](http://127.0.0.1:8000/health).
 
-Start the persistent background worker in another terminal:
+Start the Feishu WebSocket channel in another terminal:
+
+```bash
+.venv/bin/python -m app.channels.feishu_runner
+```
+
+Start the persistent background worker in a third terminal:
 
 ```bash
 .venv/bin/python -m app.jobs.worker
