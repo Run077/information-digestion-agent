@@ -1,0 +1,155 @@
+# Information Digestion Agent Iteration Backlog
+
+## 1. Purpose
+
+This document is the project's durable iteration memory.
+
+Use it when planning the next development cycle, reviewing deferred ideas, or
+deciding whether the product is ready for external users. Update item status,
+priority, evidence, and acceptance criteria as the product evolves.
+
+Status values:
+
+- `NEXT`: recommended for the next development cycle
+- `PLANNED`: intentionally retained for a later version
+- `DEFERRED`: useful idea without a committed release
+- `OPS`: operational follow-up
+- `DONE`: completed and retained here for historical context
+
+Priority values:
+
+- `P0`: blocks safe continued use
+- `P1`: required for the V0.1 self-use loop
+- `P2`: valuable after the core loop works
+- `P3`: later product expansion
+
+## 2. Current Baseline
+
+As of `2026-06-01`, the following path is implemented and verified with real
+Feishu and DeepSeek traffic:
+
+```text
+Feishu link submission
+-> immediate acknowledgement
+-> source parsing
+-> A/B/C/D reliability level
+-> DeepSeek semantic classification
+-> verified queue routing
+-> DeepSeek learning-question generation
+-> citation_id evidence recovery
+-> citation verification
+-> stored learning questions
+-> 查看学习题 preview
+```
+
+Supported source parsers:
+
+- WeChat Official Account articles: public HTML extraction
+- Xiaohongshu: public-page best effort with honest fallback
+
+## 3. Recommended Next Cycle
+
+| ID | Status | Priority | Feature | Harness Layer | Why It Matters | Acceptance Criteria |
+| --- | --- | --- | --- | --- | --- | --- |
+| MVP-01 | `NEXT` | `P1` | Persist background processing as durable Jobs | Lifecycle / Execution | Current background processing uses an in-process task. A process restart may interrupt unfinished parsing or model work. | Link intake creates a durable Job; restart resumes unfinished work; retries and terminal failures leave Trace and Audit records. |
+| MVP-02 | `NEXT` | `P1` | Daily Deep Learning delivery at `20:30` | Lifecycle / Real-world Action | Verified question sets exist, but users still need to request them manually. | Each user receives at most one eligible learning item nightly; empty queue sends nothing; delivery history is stored. |
+| MVP-03 | `NEXT` | `P1` | Reveal answers one by one | Channel Adapter / Feedback | Current preview shows every answer immediately. The intended learning experience requires active recall. | User sees one question first, reveals its answer on demand, continues or ends the session, and progress is persisted. |
+| MVP-04 | `NEXT` | `P1` | Quick Awareness digest at default `08:30` | Lifecycle / Ranking / Real-world Action | News and update content can be routed, but there is no daily digest yet. | Deliver the prior day's top three items; do not send empty digests; archive low-value items; persist delivery records. |
+| MVP-05 | `NEXT` | `P1` | User settings and reply modes | Context / Memory | Commands exist, but quiet and active mode settings are placeholders. | Persist quiet or active mode, digest time, learning time, and timezone; `查看设置` reflects stored values. |
+| MVP-06 | `NEXT` | `P1` | Three-question onboarding | Context / Memory | The Agent does not yet know user interests or goals. | First-use flow records focus topics, primary goal, and preferred delivery times within 30 seconds. |
+| MVP-07 | `NEXT` | `P1` | Feedback capture | Feedback / Evolution | The Agent cannot yet learn whether delivered content was useful. | Store useful, not useful, skip, not interested, and category-correction events for delivered items. |
+
+## 4. Deferred V0.1 Enhancements
+
+These are useful but should not interrupt completion of the smallest self-use
+loop.
+
+| ID | Status | Priority | Feature | Harness Layer | Trigger to Revisit |
+| --- | --- | --- | --- | --- | --- |
+| V01-01 | `DEFERRED` | `P2` | `查看整理状态` command | Observability / Channel Adapter | Add after durable background Jobs exist. |
+| V01-02 | `DEFERRED` | `P2` | Completion notification after background processing | Real-world Action | Revisit if users frequently ask whether整理 is finished; keep notifications restrained. |
+| V01-03 | `DEFERRED` | `P2` | Interactive Feishu cards | Channel Adapter / Feedback | Add when implementing reveal-answer and skip actions. |
+| V01-04 | `DEFERRED` | `P2` | Value-driven supplement flow for incomplete content | Governance / Feedback | Request screenshot or copied text only for high-value `C/D` candidates. |
+| V01-05 | `DEFERRED` | `P2` | Supplement ingestion and reparse | Tooling / Lifecycle | Add with `V01-04`; store copied text, screenshot OCR, and re-routing result. |
+| V01-06 | `DEFERRED` | `P2` | Duplicate-event merge for Quick Awareness | Ranking / Verification | Add with daily digest to prevent repeated reporting from occupying multiple slots. |
+| V01-07 | `DEFERRED` | `P2` | High-value digest candidate defer-once rule | Ranking / Lifecycle | Add with daily digest. |
+| V01-08 | `DEFERRED` | `P2` | Extremely time-sensitive immediate alert | Governance / Real-world Action | Add only after notification thresholds can be tuned from real data. |
+| V01-09 | `DEFERRED` | `P2` | Delete content and correct queue classification | Governance Loop | Add before external testers are invited. |
+| V01-10 | `DEFERRED` | `P2` | Parse latency and model-cost metrics | Observability | Add during 14-day self-use validation. |
+| V01-11 | `DEFERRED` | `P2` | Better user-facing evidence granularity | Verification / UX | Revisit after observing whether shortened evidence chunks are understandable. |
+| V01-12 | `DEFERRED` | `P2` | Compare `deepseek-v4-flash` and `deepseek-v4-pro` quality | Evolution | Run after collecting a stable real-content evaluation set. |
+
+## 5. V0.2 Limited-Test Backlog
+
+Goal: invite `3-5` external testers after the self-use loop is stable.
+
+| ID | Status | Priority | Feature | Harness Layer | Acceptance Direction |
+| --- | --- | --- | --- | --- | --- |
+| V02-01 | `PLANNED` | `P2` | Improve Xiaohongshu parsing reliability | Tooling / Verification | Compare compliant public-page extraction, user supplements, and OCR. Never claim unsupported understanding. |
+| V02-02 | `PLANNED` | `P2` | Improve WeChat article parser resilience | Tooling | Handle public-page variations and record parser-version effectiveness. |
+| V02-03 | `PLANNED` | `P2` | Add Bilibili source support | Tooling | Extract public metadata and transcript when legally and technically available. |
+| V02-04 | `PLANNED` | `P2` | Add YouTube source support | Tooling | Extract metadata and transcript with source labeling. |
+| V02-05 | `PLANNED` | `P2` | Personalized ranking | Context / Memory / Ranking | Use user topics, feedback, and delivery behavior to rank items conservatively. |
+| V02-06 | `PLANNED` | `P2` | External-user channel research and selection | Channel Strategy / Governance | Compare WeCom, Official Account, Mini Program, and Feishu options for compliance, proactive delivery, onboarding, and cost. |
+| V02-07 | `PLANNED` | `P2` | Multi-user isolation | Governance / Memory | Ensure content, settings, jobs, delivery, and deletion are scoped per user. |
+| V02-08 | `PLANNED` | `P2` | Data deletion and export | Governance Loop | Allow users to remove stored content and inspect retained data. |
+
+## 6. V0.3 Paid-Validation Backlog
+
+Goal: test willingness to pay with up to `10` users.
+
+| ID | Status | Priority | Feature | Harness Layer | Initial Product Rule |
+| --- | --- | --- | --- | --- | --- |
+| V03-01 | `PLANNED` | `P3` | Experience List queue | Lifecycle / Context | Recommend up to five saved restaurants, exhibitions, family activities, or city destinations each Thursday at `19:30`; customizable. |
+| V03-02 | `PLANNED` | `P3` | Location, weather, and opening-status enrichment | Tooling | Enrich Experience List items only when useful and reliably sourced. |
+| V03-03 | `PLANNED` | `P3` | Cognitive Reflection queue | Memory / Lifecycle | Send a weekly reflection each Sunday at `20:00`; customizable. |
+| V03-04 | `PLANNED` | `P3` | Candidate long-term memories | Memory / Governance | Add high-value ideas as candidates; require user confirmation before formal memory. |
+| V03-05 | `PLANNED` | `P3` | Conservative memory recall | Context / Governance | Remind users of confirmed memories only in relevant future scenarios. |
+| V03-06 | `PLANNED` | `P3` | Paid-user onboarding and entitlement | Business System / Governance | Support a compliant external channel and a simple paid-validation workflow. |
+
+## 7. Technical Evolution Backlog
+
+| ID | Status | Priority | Item | Why It Is Deferred | Trigger to Revisit |
+| --- | --- | --- | --- | --- | --- |
+| TECH-01 | `PLANNED` | `P2` | PostgreSQL and Alembic migrations | SQLite local migration is sufficient for self-use, but not for external testing. | Before inviting external testers. |
+| TECH-02 | `PLANNED` | `P2` | Durable scheduler | Existing Job skeleton is not yet connected to daily scheduling. | Implement with `MVP-02` and `MVP-04`. |
+| TECH-03 | `PLANNED` | `P2` | Delivery model and history table | Required for reliable scheduled pushes and feedback attribution. | Implement before scheduled delivery. |
+| TECH-04 | `PLANNED` | `P2` | User and preference tables | Current user identity is channel sender ID only. | Implement with onboarding and settings. |
+| TECH-05 | `PLANNED` | `P2` | Structured cost and latency telemetry | Needed to compare models and control spend. | Add during 14-day validation. |
+| TECH-06 | `DEFERRED` | `P3` | OCR tooling | Useful for screenshot supplements. | Add with incomplete-content supplement flow. |
+| TECH-07 | `DEFERRED` | `P3` | Public search tooling | Useful for cautious enrichment, but increases source-governance complexity. | Add only after source labels and verification rules are extended. |
+| TECH-08 | `DEFERRED` | `P3` | Vector database | Not needed for V0.1. | Revisit when confirmed long-term memory recall requires semantic retrieval. |
+| TECH-09 | `DEFERRED` | `P3` | Knowledge graph | Not needed for initial validation. | Revisit only if observed use cases justify relationship-heavy retrieval. |
+
+## 8. Operational Follow-ups
+
+| ID | Status | Priority | Item | Reason |
+| --- | --- | --- | --- | --- |
+| OPS-01 | `OPS` | `P0` | Rotate the Feishu App Secret and update local `.env` | The previous secret appeared in a screenshot. Do not paste the replacement into chat or commit it. |
+| OPS-02 | `OPS` | `P1` | Prepare at least 10 real sample links | Include Xiaohongshu image posts, Xiaohongshu videos, readable WeChat articles, and inaccessible links. |
+| OPS-03 | `OPS` | `P1` | Run a 14-day self-use validation | Track submitted items, parse success, classification correction, digest usage, learning usage, failure types, model latency, cost, anxiety, and sense of missed value. |
+| OPS-04 | `OPS` | `P2` | Configure Git author identity | Local commits currently use automatically inferred author metadata. |
+
+## 9. Explicitly Out of Scope for Now
+
+Do not start these before evidence justifies them:
+
+- Personal WeChat automation bots for paying users
+- Multi-agent orchestration
+- Multi-user collaboration
+- Vector databases
+- Knowledge graphs
+- Large-scale billing systems
+- Rich web or Mini Program UI before the Feishu V0.1 loop is validated
+
+## 10. Backlog Maintenance Rules
+
+At the start of each iteration:
+
+1. Read this document before proposing new scope.
+2. Select no more than one coherent milestone.
+3. Move chosen items to `NEXT`.
+4. Preserve deferred items unless evidence invalidates them.
+5. Record newly discovered product gaps immediately.
+6. Update acceptance criteria when real usage changes understanding.
+7. Prefer removing unnecessary Harness controls when evidence shows they no longer help.
