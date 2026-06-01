@@ -99,6 +99,23 @@ verified set from Feishu with:
 查看学习题
 ```
 
+## DeepSeek Provider
+
+Stage 3.3 supports an explicit DeepSeek OpenAI-compatible Provider for
+classification and learning-question generation. Keep the key only in local
+`.env`:
+
+```text
+BRAIN_PROVIDER=deepseek
+DEEPSEEK_API_KEY=replace_with_your_local_secret
+DEEPSEEK_BASE_URL=https://api.deepseek.com
+DEEPSEEK_MODEL=deepseek-v4-flash
+DEEPSEEK_TIMEOUT_SECONDS=30
+```
+
+Use `BRAIN_PROVIDER=mock` for deterministic local development. Real Provider
+failures never silently fall back to Mock output.
+
 After receiving one message, copy its chat ID into `FEISHU_TEST_CHAT_ID` and verify proactive delivery:
 
 ```bash

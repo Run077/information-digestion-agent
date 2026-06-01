@@ -1,5 +1,6 @@
 import logging
 
+from app.brain.factory import build_classifier, build_question_generator
 from app.channels.base import IncomingMessage
 from app.channels.feishu import FeishuChannelAdapter
 from app.models.base import SessionLocal, create_all_tables
@@ -7,13 +8,17 @@ from app.orchestration.content_pipeline import ContentPipeline
 from app.services.command_service import reply_for_text
 from app.services.message_service import save_incoming_message
 from app.services.learning_service import preview_latest_learning_questions
+from app.services.learning_service import LearningQuestionService
 from app.services.telemetry import record_audit, record_trace
 from app.settings import get_settings
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
 feishu_channel: FeishuChannelAdapter
-content_pipeline = ContentPipeline()
+content_pipeline = ContentPipeline(
+    classifier=build_classifier(settings),
+    learning_service=LearningQuestionService(build_question_generator(settings)),
+)
 
 
 async def handle_feishu_message(message: IncomingMessage) -> None:

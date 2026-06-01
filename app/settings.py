@@ -12,6 +12,11 @@ class Settings(BaseSettings):
     feishu_app_secret: str = ""
     feishu_test_chat_id: str = ""
     worker_poll_interval_seconds: float = 2.0
+    brain_provider: str = "mock"
+    deepseek_api_key: str = ""
+    deepseek_base_url: str = "https://api.deepseek.com"
+    deepseek_model: str = "deepseek-v4-flash"
+    deepseek_timeout_seconds: float = 30.0
 
     model_config = SettingsConfigDict(
         env_file=".env",
