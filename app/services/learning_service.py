@@ -154,14 +154,29 @@ def preview_latest_learning_questions(session: Session, user_id: str) -> str:
     if len(questions) < 3:
         return "目前还没有准备好的学习题。"
 
-    parts = [f"最近一条深度学习内容：{content.title or '未命名内容'}"]
+    parts = [
+        "深度学习题库",
+        f"《{content.title or '未命名内容'}》",
+        f"共 {len(questions)} 题",
+    ]
     for item in questions:
         parts.extend(
             [
                 "",
+                "──────────",
+                f"第 {item.position} 题",
                 item.question,
-                f"答案：{item.answer}",
-                f"出处：{item.citation_text}",
+                "",
+                "【参考答案】",
+                item.answer,
+                "",
+                "【原文依据】",
+                f"“{_short_evidence(item.citation_text)}”",
             ]
         )
     return "\n".join(parts)
+
+
+def _short_evidence(citation_text: str, *, limit: int = 180) -> str:
+    compact = " ".join(citation_text.split())
+    return compact if len(compact) <= limit else f"{compact[:limit]}……"

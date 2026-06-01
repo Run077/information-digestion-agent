@@ -58,9 +58,13 @@ def test_service_stores_three_verified_questions_and_previews_them() -> None:
         assert result.question_count == 3
         assert len(session.scalars(select(LearningQuestion)).all()) == 3
         preview = preview_latest_learning_questions(session, "ou_123")
-        assert "最近一条深度学习内容：Harness 教程" in preview
-        assert "答案：" in preview
-        assert "出处：" in preview
+        assert "深度学习题库" in preview
+        assert "《Harness 教程》" in preview
+        assert "共 3 题" in preview
+        assert "第 1 题" in preview
+        assert "【参考答案】" in preview
+        assert "【原文依据】" in preview
+        assert "出处：" not in preview
 
 
 class FabricatingGenerator:

@@ -1,3 +1,4 @@
+import asyncio
 import logging
 
 from app.brain.factory import build_classifier, build_question_generator
@@ -9,6 +10,7 @@ from app.services.command_service import reply_for_text
 from app.services.message_service import save_incoming_message
 from app.services.learning_service import preview_latest_learning_questions
 from app.services.learning_service import LearningQuestionService
+from app.parsers.url_tools import extract_first_url
 from app.services.telemetry import record_audit, record_trace
 from app.settings import get_settings
 
@@ -31,26 +33,60 @@ async def handle_feishu_message(message: IncomingMessage) -> None:
     if message.text.strip() == "查看学习题":
         with SessionLocal() as session:
             reply = preview_latest_learning_questions(session, message.sender_id)
-    else:
+        await _send_reply(message.chat_id, reply)
+        return
+
+    if extract_first_url(message.text):
+        await _send_reply(message.chat_id, "已收下，正在整理。")
+        asyncio.create_task(_process_link_in_background(message))
+        return
+
+    reply = reply_for_text(message.text)
+    await _send_reply(message.chat_id, reply)
+
+
+async def _process_link_in_background(message: IncomingMessage) -> None:
+    try:
         with SessionLocal() as session:
-            outcome = await content_pipeline.process_text(
+            await content_pipeline.process_text(
                 session, user_id=message.sender_id, text=message.text
             )
-        reply = outcome.reply if outcome.handled else reply_for_text(message.text)
-    await feishu_channel.send_text(message.chat_id, reply)
+    except Exception as exc:
+        logger.exception("Background link processing failed")
+        with SessionLocal() as session:
+            record_trace(
+                session,
+                stage="execution",
+                event_type="background_processing_failed",
+                input_summary=message.text[:500],
+                output_summary=str(exc),
+                metadata={"chat_id": message.chat_id},
+            )
+            record_audit(
+                session,
+                action="background_processing_failed",
+                entity_type="chat",
+                entity_id=message.chat_id,
+                reason=str(exc),
+            )
+            session.commit()
+
+
+async def _send_reply(chat_id: str, reply: str) -> None:
+    await feishu_channel.send_text(chat_id, reply)
     with SessionLocal() as session:
         record_trace(
             session,
             stage="real_world_action",
             event_type="confirmation_sent",
             output_summary=reply,
-            metadata={"chat_id": message.chat_id},
+            metadata={"chat_id": chat_id},
         )
         record_audit(
             session,
             action="confirmation_sent",
             entity_type="chat",
-            entity_id=message.chat_id,
+            entity_id=chat_id,
             reason="Acknowledge an accepted inbound message",
         )
         session.commit()
