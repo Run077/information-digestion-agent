@@ -1,15 +1,12 @@
-import asyncio
 import logging
 
-from app.brain.factory import build_classifier, build_question_generator
 from app.channels.base import IncomingMessage
 from app.channels.feishu import FeishuChannelAdapter
 from app.models.base import SessionLocal, create_all_tables
-from app.orchestration.content_pipeline import ContentPipeline
+from app.jobs.repository import enqueue
 from app.services.command_service import reply_for_text
 from app.services.message_service import save_incoming_message
 from app.services.learning_service import preview_latest_learning_questions
-from app.services.learning_service import LearningQuestionService
 from app.parsers.url_tools import extract_first_url
 from app.services.telemetry import record_audit, record_trace
 from app.settings import get_settings
@@ -17,10 +14,6 @@ from app.settings import get_settings
 logger = logging.getLogger(__name__)
 settings = get_settings()
 feishu_channel: FeishuChannelAdapter
-content_pipeline = ContentPipeline(
-    classifier=build_classifier(settings),
-    learning_service=LearningQuestionService(build_question_generator(settings)),
-)
 
 
 async def handle_feishu_message(message: IncomingMessage) -> None:
@@ -38,38 +31,37 @@ async def handle_feishu_message(message: IncomingMessage) -> None:
 
     if extract_first_url(message.text):
         await _send_reply(message.chat_id, "已收下，正在整理。")
-        asyncio.create_task(_process_link_in_background(message))
+        with SessionLocal() as session:
+            job = enqueue(
+                session,
+                job_type="process_link",
+                payload={
+                    "user_id": message.sender_id,
+                    "chat_id": message.chat_id,
+                    "text": message.text,
+                },
+            )
+            session.flush()
+            record_trace(
+                session,
+                stage="lifecycle",
+                event_type="link_processing_enqueued",
+                input_summary=message.text[:500],
+                metadata={"job_id": job.id, "chat_id": message.chat_id},
+            )
+            record_audit(
+                session,
+                actor=message.sender_id,
+                action="link_processing_enqueued",
+                entity_type="job",
+                entity_id=str(job.id),
+                reason="Accepted link queued for durable background processing.",
+            )
+            session.commit()
         return
 
     reply = reply_for_text(message.text)
     await _send_reply(message.chat_id, reply)
-
-
-async def _process_link_in_background(message: IncomingMessage) -> None:
-    try:
-        with SessionLocal() as session:
-            await content_pipeline.process_text(
-                session, user_id=message.sender_id, text=message.text
-            )
-    except Exception as exc:
-        logger.exception("Background link processing failed")
-        with SessionLocal() as session:
-            record_trace(
-                session,
-                stage="execution",
-                event_type="background_processing_failed",
-                input_summary=message.text[:500],
-                output_summary=str(exc),
-                metadata={"chat_id": message.chat_id},
-            )
-            record_audit(
-                session,
-                action="background_processing_failed",
-                entity_type="chat",
-                entity_id=message.chat_id,
-                reason=str(exc),
-            )
-            session.commit()
 
 
 async def _send_reply(chat_id: str, reply: str) -> None:

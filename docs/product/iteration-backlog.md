@@ -51,7 +51,7 @@ Supported source parsers:
 
 | ID | Status | Priority | Feature | Harness Layer | Why It Matters | Acceptance Criteria |
 | --- | --- | --- | --- | --- | --- | --- |
-| MVP-01 | `NEXT` | `P1` | Persist background processing as durable Jobs | Lifecycle / Execution | Current background processing uses an in-process task. A process restart may interrupt unfinished parsing or model work. | Link intake creates a durable Job; restart resumes unfinished work; retries and terminal failures leave Trace and Audit records. |
+| MVP-01 | `DONE` | `P1` | Persist background processing as durable Jobs | Lifecycle / Execution | Link intake now creates a durable `process_link` Job; a separate Worker performs parsing and model work. | Implemented on `2026-06-02`: bounded retry, stale-lock recovery, Trace, and Audit. |
 | MVP-02 | `NEXT` | `P1` | Daily Deep Learning delivery at `20:30` | Lifecycle / Real-world Action | Verified question sets exist, but users still need to request them manually. | Each user receives at most one eligible learning item nightly; empty queue sends nothing; delivery history is stored. |
 | MVP-03 | `NEXT` | `P1` | Reveal answers one by one | Channel Adapter / Feedback | Current preview shows every answer immediately. The intended learning experience requires active recall. | User sees one question first, reveals its answer on demand, continues or ends the session, and progress is persisted. |
 | MVP-04 | `NEXT` | `P1` | Quick Awareness digest at default `08:30` | Lifecycle / Ranking / Real-world Action | News and update content can be routed, but there is no daily digest yet. | Deliver the prior day's top three items; do not send empty digests; archive low-value items; persist delivery records. |

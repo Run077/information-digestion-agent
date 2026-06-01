@@ -117,10 +117,10 @@ DEEPSEEK_TIMEOUT_SECONDS=30
 Use `BRAIN_PROVIDER=mock` for deterministic local development. Real Provider
 failures never silently fall back to Mock output.
 
-Link intake sends `已收下，正在整理。` immediately, then continues parsing,
-classification, and question generation in the background. The `查看学习题`
-preview uses numbered questions, labeled answers, and shortened verified
-evidence excerpts.
+Link intake sends `已收下，正在整理。` immediately, then enqueues a durable
+`process_link` Job. The separate Worker continues parsing, classification, and
+question generation. The `查看学习题` preview uses numbered questions, labeled
+answers, and shortened verified evidence excerpts.
 
 After receiving one message, copy its chat ID into `FEISHU_TEST_CHAT_ID` and verify proactive delivery:
 

@@ -1,13 +1,20 @@
+import asyncio
 import logging
 import time
 
 from app.jobs.handlers import dispatch_job
-from app.jobs.repository import claim_due_job, mark_completed, mark_failed
+from app.jobs.repository import (
+    claim_due_job,
+    mark_completed,
+    mark_failed,
+    recover_stale_jobs,
+)
 from app.models.base import SessionLocal, create_all_tables
-from app.services.telemetry import record_trace
+from app.services.telemetry import record_audit, record_trace
 from app.settings import get_settings
 
 logger = logging.getLogger(__name__)
+settings = get_settings()
 
 
 def process_one_job() -> bool:
@@ -16,7 +23,7 @@ def process_one_job() -> bool:
         if not job:
             return False
         try:
-            dispatch_job(session, job.job_type, job.payload)
+            asyncio.run(dispatch_job(session, job.job_type, job.payload))
             record_trace(
                 session,
                 stage="lifecycle",
@@ -35,15 +42,29 @@ def process_one_job() -> bool:
                 output_summary=str(error),
             )
             session.commit()
-            mark_failed(session, job, error)
+            status = mark_failed(session, job, error)
+            record_audit(
+                session,
+                action="job_failed" if status == "failed" else "job_retry_scheduled",
+                entity_type="job",
+                entity_id=str(job.id),
+                reason=str(error),
+                metadata={"job_type": job.job_type, "attempt_count": job.attempt_count},
+            )
+            session.commit()
         return True
 
 
 def run_forever() -> None:
     create_all_tables()
-    settings = get_settings()
     logger.info("Worker started")
     while True:
+        with SessionLocal() as session:
+            recovered = recover_stale_jobs(
+                session, lock_timeout_seconds=settings.job_lock_timeout_seconds
+            )
+            if recovered:
+                logger.warning("Recovered %s stale Jobs", recovered)
         processed = process_one_job()
         if not processed:
             time.sleep(settings.worker_poll_interval_seconds)

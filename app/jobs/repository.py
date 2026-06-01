@@ -25,6 +25,25 @@ def enqueue(
     return job
 
 
+def recover_stale_jobs(session: Session, *, lock_timeout_seconds: float) -> int:
+    stale_before = utc_now() - timedelta(seconds=lock_timeout_seconds)
+    jobs = session.scalars(
+        select(Job).where(
+            Job.status == "running",
+            Job.locked_at.is_not(None),
+            Job.locked_at <= stale_before,
+        )
+    ).all()
+    for job in jobs:
+        job.status = "pending"
+        job.locked_at = None
+        job.run_at = utc_now()
+        job.last_error = "Recovered stale running Job after worker interruption."
+    if jobs:
+        session.commit()
+    return len(jobs)
+
+
 def claim_due_job(session: Session) -> Job | None:
     job = session.scalar(
         select(Job)
@@ -48,10 +67,11 @@ def mark_completed(session: Session, job: Job) -> None:
     session.commit()
 
 
-def mark_failed(session: Session, job: Job, error: Exception) -> None:
+def mark_failed(session: Session, job: Job, error: Exception) -> str:
     job.last_error = str(error)
     job.locked_at = None
     job.status = "failed" if job.attempt_count >= job.max_attempts else "pending"
     if job.status == "pending":
         job.run_at = utc_now() + timedelta(seconds=min(2**job.attempt_count, 60))
     session.commit()
+    return job.status

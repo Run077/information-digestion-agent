@@ -1,13 +1,15 @@
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 from sqlalchemy.orm import Session
 
 from app.services.telemetry import record_trace
+from app.orchestration.factory import build_content_pipeline
+from app.settings import get_settings
 
-JobHandler = Callable[[Session, dict], None]
+JobHandler = Callable[[Session, dict], Awaitable[None]]
 
 
-def handle_echo(session: Session, payload: dict) -> None:
+async def handle_echo(session: Session, payload: dict) -> None:
     record_trace(
         session,
         stage="execution",
@@ -17,14 +19,26 @@ def handle_echo(session: Session, payload: dict) -> None:
     )
 
 
+async def handle_process_link(session: Session, payload: dict) -> None:
+    pipeline = build_content_pipeline(get_settings())
+    outcome = await pipeline.process_text(
+        session,
+        user_id=str(payload["user_id"]),
+        text=str(payload["text"]),
+    )
+    if not outcome.handled:
+        raise ValueError("process_link Job did not contain a supported URL.")
+
+
 HANDLERS: dict[str, JobHandler] = {
     "echo": handle_echo,
+    "process_link": handle_process_link,
 }
 
 
-def dispatch_job(session: Session, job_type: str, payload: dict) -> None:
+async def dispatch_job(session: Session, job_type: str, payload: dict) -> None:
     try:
         handler = HANDLERS[job_type]
     except KeyError as error:
         raise ValueError(f"Unsupported job type: {job_type}") from error
-    handler(session, payload)
+    await handler(session, payload)
