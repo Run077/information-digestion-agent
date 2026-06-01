@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from typing import Protocol
 
 from app.brain.deepseek import DeepSeekClient
@@ -38,9 +39,17 @@ class DeepSeekQuestionGenerator:
         self.client = client
 
     async def generate(self, content: Content) -> list[LearningQuestionCandidate]:
+        evidence_chunks = build_evidence_chunks(content.source_text[:12000])
+        evidence_by_id = {chunk.citation_id: chunk for chunk in evidence_chunks}
         payload = await self.client.complete_json(
             system_prompt=QUESTION_SYSTEM_PROMPT,
-            user_prompt=f"title: {content.title}\n\nsource_text:\n{content.source_text[:12000]}",
+            user_prompt=(
+                f"title: {content.title}\n\n"
+                "evidence_chunks:\n"
+                + "\n\n".join(
+                    f"[{chunk.citation_id}]\n{chunk.text}" for chunk in evidence_chunks
+                )
+            ),
         )
         raw_questions = payload.get("questions")
         if not isinstance(raw_questions, list):
@@ -49,18 +58,45 @@ class DeepSeekQuestionGenerator:
         for item in raw_questions[:5]:
             if not isinstance(item, dict):
                 raise ValueError("Each generated question must be an object.")
-            citation_text = str(item.get("citation_text", "")).strip()
-            citation_start = content.source_text.find(citation_text)
+            citation_id = str(item.get("citation_id", ""))
+            chunk = evidence_by_id.get(citation_id)
+            if chunk is None:
+                raise ValueError(f"Unknown citation_id: {citation_id}")
             questions.append(
                 LearningQuestionCandidate(
                     question=str(item.get("question", "")),
                     answer=str(item.get("answer", "")),
-                    citation_text=citation_text,
-                    citation_start=citation_start,
-                    citation_end=citation_start + len(citation_text),
+                    citation_text=chunk.text,
+                    citation_start=chunk.start,
+                    citation_end=chunk.end,
                 )
             )
         return questions
+
+
+@dataclass(frozen=True)
+class EvidenceChunk:
+    citation_id: str
+    text: str
+    start: int
+    end: int
+
+
+def build_evidence_chunks(source_text: str, *, chunk_size: int = 500) -> list[EvidenceChunk]:
+    chunks = []
+    for index, start in enumerate(range(0, len(source_text), chunk_size), start=1):
+        end = min(start + chunk_size, len(source_text))
+        text = source_text[start:end]
+        if text.strip():
+            chunks.append(
+                EvidenceChunk(
+                    citation_id=f"E{index}",
+                    text=text,
+                    start=start,
+                    end=end,
+                )
+            )
+    return chunks
 
 
 def _select_excerpts(source_text: str, *, limit: int) -> list[tuple[int, str]]:
@@ -95,5 +131,6 @@ Return one JSON object only with a questions array containing 3 to 5 items.
 Each item must contain:
 - question: a useful comprehension or application question in Chinese
 - answer: a concise answer grounded in the source article
-- citation_text: one short verbatim excerpt copied exactly from source_text
-Use distinct, high-value ideas. Never fabricate citation_text. Do not include markdown."""
+- citation_id: exactly one evidence chunk ID such as E1
+Use distinct, high-value ideas. Select citation_id only from the provided evidence_chunks.
+Do not copy or modify evidence text. Do not include markdown."""

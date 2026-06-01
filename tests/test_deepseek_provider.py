@@ -6,7 +6,7 @@ import httpx
 from app.brain.context import ClassificationContext
 from app.brain.deepseek import DeepSeekClient, DeepSeekConfig, DeepSeekError
 from app.brain.provider import DeepSeekBrainProvider
-from app.brain.question_generator import DeepSeekQuestionGenerator
+from app.brain.question_generator import DeepSeekQuestionGenerator, build_evidence_chunks
 from app.models.content import Content
 
 
@@ -71,17 +71,17 @@ def test_deepseek_question_generator_locates_verbatim_citations() -> None:
                     {
                         "question": "执行环境是什么？",
                         "answer": "执行环境是 Agent 工作的边界。",
-                        "citation_text": "第一段介绍执行环境。",
+                        "citation_id": "E1",
                     },
                     {
                         "question": "上下文管理是什么？",
                         "answer": "管理模型应该看到的信息。",
-                        "citation_text": "第二段介绍上下文管理。",
+                        "citation_id": "E1",
                     },
                     {
                         "question": "为什么需要治理？",
                         "answer": "为了让 Agent 可靠行动。",
-                        "citation_text": "第三段介绍验证和治理。",
+                        "citation_id": "E1",
                     },
                 ]
             }
@@ -97,7 +97,52 @@ def test_deepseek_question_generator_locates_verbatim_citations() -> None:
     questions = asyncio.run(generator.generate(content))
 
     assert len(questions) == 3
-    assert questions[1].citation_start == source_text.index("第二段")
+    assert questions[1].citation_start == 0
+    assert questions[1].citation_text == source_text
+
+
+def test_evidence_chunks_keep_source_offsets() -> None:
+    source_text = "a" * 500 + "b" * 120
+
+    chunks = build_evidence_chunks(source_text)
+
+    assert len(chunks) == 2
+    assert chunks[0].citation_id == "E1"
+    assert chunks[0].start == 0
+    assert chunks[0].end == 500
+    assert chunks[1].citation_id == "E2"
+    assert chunks[1].start == 500
+    assert chunks[1].end == 620
+    assert source_text[chunks[1].start : chunks[1].end] == chunks[1].text
+
+
+def test_deepseek_question_generator_rejects_unknown_citation_id() -> None:
+    generator = DeepSeekQuestionGenerator(
+        _client(
+            {
+                "questions": [
+                    {
+                        "question": "问题",
+                        "answer": "答案",
+                        "citation_id": "E404",
+                    }
+                ]
+            }
+        )
+    )
+    content = Content(
+        title="Harness 教程",
+        source_text="原文内容",
+        confidence_level="A",
+        queue_type="deep_learning",
+    )
+
+    try:
+        asyncio.run(generator.generate(content))
+    except ValueError as exc:
+        assert "Unknown citation_id" in str(exc)
+    else:
+        raise AssertionError("Expected ValueError")
 
 
 def test_deepseek_client_rejects_empty_content() -> None:
