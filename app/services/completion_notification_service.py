@@ -7,6 +7,7 @@ from app.services.preference_service import get_or_create_preferences
 from app.services.telemetry import record_audit, record_trace
 
 TextSender = Callable[[str, str], Awaitable[None]]
+COMPLETION_SUMMARY_LIMIT = 120
 
 
 async def notify_processing_completed(
@@ -59,8 +60,15 @@ def _format_completion(content: Content) -> str:
         return "已整理完成。暂时没有读取到可用正文，我会先保存链接。"
     parts = [f"已整理完成，进入{_queue_label(content.queue_type)}。"]
     if content.summary.strip():
-        parts.append(f"摘要：{content.summary.strip()}")
+        parts.append(f"摘要：{_compact_summary(content.summary)}")
     return "\n".join(parts)
+
+
+def _compact_summary(summary: str) -> str:
+    compact = " ".join(summary.split())
+    if len(compact) <= COMPLETION_SUMMARY_LIMIT:
+        return compact
+    return f"{compact[:COMPLETION_SUMMARY_LIMIT]}..."
 
 
 def _queue_label(queue_type: str) -> str:

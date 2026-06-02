@@ -117,3 +117,32 @@ def test_active_mode_does_not_summarize_unreadable_content() -> None:
         assert sent == [
             ("oc_123", "已整理完成。暂时没有读取到可用正文，我会先保存链接。")
         ]
+
+
+def test_active_mode_compacts_long_summary() -> None:
+    session_local = _session_local()
+    sent: list[tuple[str, str]] = []
+
+    async def send_text(chat_id: str, text: str) -> None:
+        sent.append((chat_id, text))
+
+    with session_local() as session:
+        content = _content(summary="新闻  更新  " + "内容" * 80)
+        session.add_all([content, UserPreference(user_id="ou_123", reply_mode="active")])
+        session.commit()
+
+        asyncio.run(
+            notify_processing_completed(
+                session,
+                user_id="ou_123",
+                chat_id="oc_123",
+                content_id=content.id,
+                send_text=send_text,
+            )
+        )
+
+        summary = sent[0][1].split("摘要：", maxsplit=1)[1]
+        assert "\n" not in summary
+        assert "  " not in summary
+        assert summary.endswith("...")
+        assert len(summary) == 123
