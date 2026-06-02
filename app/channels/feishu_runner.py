@@ -9,6 +9,10 @@ from app.services.delivery_service import deliver_nightly_learning
 from app.services.digest_service import deliver_quick_awareness_digest
 from app.services.command_service import reply_for_text
 from app.services.message_service import save_incoming_message
+from app.services.onboarding_service import (
+    handle_onboarding_message,
+    invite_on_first_link,
+)
 from app.services.preference_service import handle_preference_command
 from app.services.learning_service import preview_latest_learning_questions
 from app.services.learning_session_service import (
@@ -32,6 +36,7 @@ LEARNING_COMMANDS = {
     "结束学习": end_session,
     "今晚跳过": skip_session,
 }
+ONBOARDING_COMMANDS = {"开始引导", "完善偏好", "跳过引导"}
 
 
 async def handle_feishu_message(message: IncomingMessage) -> None:
@@ -83,6 +88,18 @@ async def handle_feishu_message(message: IncomingMessage) -> None:
         await _send_reply(message.chat_id, reply)
         return
 
+    if message.text.strip() == "帮助":
+        await _send_reply(message.chat_id, reply_for_text(message.text))
+        return
+
+    if message.text.strip() in ONBOARDING_COMMANDS:
+        with SessionLocal() as session:
+            onboarding_reply = handle_onboarding_message(
+                session, user_id=message.sender_id, text=message.text
+            )
+        await _send_reply(message.chat_id, onboarding_reply.text)
+        return
+
     with SessionLocal() as session:
         preference_reply = handle_preference_command(
             session, user_id=message.sender_id, text=message.text
@@ -120,6 +137,18 @@ async def handle_feishu_message(message: IncomingMessage) -> None:
                 reason="Accepted link queued for durable background processing.",
             )
             session.commit()
+        with SessionLocal() as session:
+            invitation = invite_on_first_link(session, message.sender_id)
+        if invitation:
+            await _send_reply(message.chat_id, invitation)
+        return
+
+    with SessionLocal() as session:
+        onboarding_reply = handle_onboarding_message(
+            session, user_id=message.sender_id, text=message.text
+        )
+    if onboarding_reply.handled:
+        await _send_reply(message.chat_id, onboarding_reply.text)
         return
 
     reply = reply_for_text(message.text)

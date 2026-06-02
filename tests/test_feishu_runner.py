@@ -5,6 +5,7 @@ from app.channels.base import IncomingMessage
 from app.models.audit import AuditEvent
 from app.models.base import Base
 from app.models.job import Job
+from app.models.profile import UserProfile
 from app.models.trace import TraceEvent
 import app.channels.feishu_runner as runner
 
@@ -49,9 +50,126 @@ def test_link_submission_is_acknowledged_and_enqueued(monkeypatch) -> None:
                 AuditEvent.action == "link_processing_enqueued"
             )
         )
-        assert channel.sent == [("oc_123", "已收下，正在整理。")]
+        assert channel.sent == [
+            ("oc_123", "已收下，正在整理。"),
+            (
+                "oc_123",
+                "为了让后续整理更贴合你，我可以用 3 个问题了解你的偏好，大约需要 30 秒。\n\n"
+                "发送“开始引导”继续，或发送“跳过引导”暂时跳过。",
+            ),
+        ]
         assert job is not None
         assert job.job_type == "process_link"
         assert job.payload["user_id"] == "ou_123"
         assert trace is not None
         assert audit is not None
+
+
+def test_later_link_does_not_repeat_invitation(monkeypatch) -> None:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    session_local = sessionmaker(bind=engine, expire_on_commit=False)
+    monkeypatch.setattr(runner, "SessionLocal", session_local)
+    channel = FakeFeishuChannel()
+    monkeypatch.setattr(runner, "feishu_channel", channel, raising=False)
+
+    import asyncio
+
+    for index in range(2):
+        asyncio.run(
+            runner.handle_feishu_message(
+                IncomingMessage(
+                    channel="feishu",
+                    external_message_id=f"om_{index}",
+                    chat_id="oc_123",
+                    sender_id="ou_123",
+                    message_type="text",
+                    text=f"https://mp.weixin.qq.com/s/{index}",
+                )
+            )
+        )
+
+    assert channel.sent.count(("oc_123", "已收下，正在整理。")) == 2
+    assert sum("3 个问题" in text for _, text in channel.sent) == 1
+
+
+def test_url_during_onboarding_is_enqueued_without_advancing_step(monkeypatch) -> None:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    session_local = sessionmaker(bind=engine, expire_on_commit=False)
+    monkeypatch.setattr(runner, "SessionLocal", session_local)
+    channel = FakeFeishuChannel()
+    monkeypatch.setattr(runner, "feishu_channel", channel, raising=False)
+
+    with session_local() as session:
+        session.add(
+            UserProfile(
+                user_id="ou_123",
+                onboarding_status="in_progress",
+                onboarding_step="focus_topics",
+            )
+        )
+        session.commit()
+
+    import asyncio
+
+    asyncio.run(
+        runner.handle_feishu_message(
+            IncomingMessage(
+                channel="feishu",
+                external_message_id="om_url",
+                chat_id="oc_123",
+                sender_id="ou_123",
+                message_type="text",
+                text="https://mp.weixin.qq.com/s/abc",
+            )
+        )
+    )
+
+    with session_local() as session:
+        profile = session.scalar(select(UserProfile))
+        assert profile is not None
+        assert profile.onboarding_step == "focus_topics"
+        assert session.scalar(select(Job)) is not None
+        assert channel.sent == [("oc_123", "已收下，正在整理。")]
+
+
+def test_help_during_onboarding_does_not_become_topic_answer(monkeypatch) -> None:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    session_local = sessionmaker(bind=engine, expire_on_commit=False)
+    monkeypatch.setattr(runner, "SessionLocal", session_local)
+    channel = FakeFeishuChannel()
+    monkeypatch.setattr(runner, "feishu_channel", channel, raising=False)
+
+    with session_local() as session:
+        session.add(
+            UserProfile(
+                user_id="ou_123",
+                onboarding_status="in_progress",
+                onboarding_step="focus_topics",
+            )
+        )
+        session.commit()
+
+    import asyncio
+
+    asyncio.run(
+        runner.handle_feishu_message(
+            IncomingMessage(
+                channel="feishu",
+                external_message_id="om_help",
+                chat_id="oc_123",
+                sender_id="ou_123",
+                message_type="text",
+                text="帮助",
+            )
+        )
+    )
+
+    with session_local() as session:
+        profile = session.scalar(select(UserProfile))
+        assert profile is not None
+        assert profile.focus_topics == []
+        assert profile.onboarding_step == "focus_topics"
+        assert "当前可用指令" in channel.sent[0][1]

@@ -5,6 +5,7 @@ from app.models.job import Job
 from app.models.learning import LearningQuestion, LearningSession
 from app.models.message import ChannelMessage
 from app.models.preference import UserPreference
+from app.models.profile import UserProfile
 from app.models.trace import TraceEvent
 
 __all__ = [
@@ -18,4 +19,5 @@ __all__ = [
     "ParseAttempt",
     "TraceEvent",
     "UserPreference",
+    "UserProfile",
 ]
