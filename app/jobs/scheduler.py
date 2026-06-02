@@ -1,4 +1,4 @@
-from datetime import date, datetime, time
+from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
@@ -7,23 +7,24 @@ from sqlalchemy.orm import Session
 from app.jobs.repository import enqueue
 from app.models.job import Job
 from app.models.message import ChannelMessage
+from app.services.preference_service import get_or_create_preferences, parse_preference_time
 from app.services.telemetry import record_audit, record_trace
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
-NIGHTLY_DELIVERY_TIME = time(hour=20, minute=30)
-QUICK_DIGEST_TIME = time(hour=8, minute=30)
 
 
 def enqueue_due_nightly_learning_jobs(
     session: Session, *, now: datetime | None = None
 ) -> int:
-    local_now = (now or datetime.now(SHANGHAI)).astimezone(SHANGHAI)
-    if local_now.time() < NIGHTLY_DELIVERY_TIME:
-        return 0
-    delivery_date = local_now.date()
+    current = now or datetime.now(SHANGHAI)
     users = _latest_chat_by_user(session)
     created = 0
     for user_id, chat_id in users.items():
+        preference = get_or_create_preferences(session, user_id)
+        local_now = current.astimezone(ZoneInfo(preference.timezone))
+        if local_now.time() < parse_preference_time(preference.nightly_learning_time):
+            continue
+        delivery_date = local_now.date()
         dedupe_key = _job_key(user_id, delivery_date)
         existing = session.scalar(
             select(Job).where(
@@ -55,24 +56,28 @@ def enqueue_due_nightly_learning_jobs(
             action="nightly_learning_job_enqueued",
             entity_type="job",
             entity_id=str(job.id),
-            reason="Daily 20:30 learning delivery scheduled.",
+            reason=(
+                "Daily learning delivery scheduled at "
+                f"{preference.nightly_learning_time}."
+            ),
         )
         created += 1
-    if created:
-        session.commit()
+    session.commit()
     return created
 
 
 def enqueue_due_quick_awareness_jobs(
     session: Session, *, now: datetime | None = None
 ) -> int:
-    local_now = (now or datetime.now(SHANGHAI)).astimezone(SHANGHAI)
-    if local_now.time() < QUICK_DIGEST_TIME:
-        return 0
-    delivery_date = local_now.date()
+    current = now or datetime.now(SHANGHAI)
     users = _latest_chat_by_user(session)
     created = 0
     for user_id, chat_id in users.items():
+        preference = get_or_create_preferences(session, user_id)
+        local_now = current.astimezone(ZoneInfo(preference.timezone))
+        if local_now.time() < parse_preference_time(preference.quick_digest_time):
+            continue
+        delivery_date = local_now.date()
         dedupe_key = f"quick_awareness:{user_id}:{delivery_date.isoformat()}"
         existing = session.scalar(
             select(Job).where(
@@ -104,11 +109,13 @@ def enqueue_due_quick_awareness_jobs(
             action="quick_awareness_job_enqueued",
             entity_type="job",
             entity_id=str(job.id),
-            reason="Daily 08:30 Quick Awareness digest scheduled.",
+            reason=(
+                "Daily Quick Awareness digest scheduled at "
+                f"{preference.quick_digest_time}."
+            ),
         )
         created += 1
-    if created:
-        session.commit()
+    session.commit()
     return created
 
 

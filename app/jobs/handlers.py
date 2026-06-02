@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.channels.feishu import FeishuChannelAdapter
 from app.services.delivery_service import deliver_nightly_learning
 from app.services.digest_service import deliver_quick_awareness_digest
+from app.services.completion_notification_service import notify_processing_completed
 from app.services.telemetry import record_trace
 from app.orchestration.factory import build_content_pipeline
 from app.settings import get_settings
@@ -32,6 +33,15 @@ async def handle_process_link(session: Session, payload: dict) -> None:
     )
     if not outcome.handled:
         raise ValueError("process_link Job did not contain a supported URL.")
+    settings = get_settings()
+    channel = FeishuChannelAdapter(settings, _ignore_message)
+    await notify_processing_completed(
+        session,
+        user_id=str(payload["user_id"]),
+        chat_id=str(payload["chat_id"]),
+        content_id=outcome.content_id,
+        send_text=channel.send_text,
+    )
 
 
 async def handle_nightly_learning_delivery(session: Session, payload: dict) -> None:

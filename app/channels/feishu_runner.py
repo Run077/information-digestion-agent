@@ -9,6 +9,7 @@ from app.services.delivery_service import deliver_nightly_learning
 from app.services.digest_service import deliver_quick_awareness_digest
 from app.services.command_service import reply_for_text
 from app.services.message_service import save_incoming_message
+from app.services.preference_service import handle_preference_command
 from app.services.learning_service import preview_latest_learning_questions
 from app.services.learning_session_service import (
     advance_session,
@@ -80,6 +81,14 @@ async def handle_feishu_message(message: IncomingMessage) -> None:
         with SessionLocal() as session:
             reply = learning_command(session, message.sender_id).text
         await _send_reply(message.chat_id, reply)
+        return
+
+    with SessionLocal() as session:
+        preference_reply = handle_preference_command(
+            session, user_id=message.sender_id, text=message.text
+        )
+    if preference_reply.handled:
+        await _send_reply(message.chat_id, preference_reply.text)
         return
 
     if extract_first_url(message.text):

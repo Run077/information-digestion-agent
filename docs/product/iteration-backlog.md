@@ -25,7 +25,7 @@ Priority values:
 
 ## 2. Current Baseline
 
-As of `2026-06-01`, the following path is implemented and verified with real
+As of `2026-06-02`, the following path is implemented and verified with real
 Feishu and DeepSeek traffic:
 
 ```text
@@ -55,7 +55,7 @@ Supported source parsers:
 | MVP-02 | `DONE` | `P1` | Daily Deep Learning delivery at `20:30` | Lifecycle / Real-world Action | Worker-side scheduling now creates one nightly delivery Job per user and proactively sends question `1/N`. | Implemented on `2026-06-02`: fixed `Asia/Shanghai` schedule, Delivery history, daily dedupe, active-session reuse, internal `测试晚间推送`, Trace, and Audit. |
 | MVP-03 | `DONE` | `P1` | Reveal answers one by one | Channel Adapter / Feedback | The text-command active-recall session now shows one question at a time and requires explicit answer reveal. | Implemented on `2026-06-02`: `开始学习`, `查看答案`, `下一题`, `结束学习`, `今晚跳过`, persisted progress, Trace, and Audit. |
 | MVP-04 | `DONE` | `P1` | Quick Awareness digest at default `08:30` | Lifecycle / Ranking / Real-world Action | Worker-side scheduling now delivers the previous day's top three reliable Quick Awareness items ranked by timeliness and value. | Implemented on `2026-06-02`: fixed `Asia/Shanghai` window, maximum three items, empty-queue silence, daily dedupe, internal `测试快速知晓简报`, Delivery, Trace, and Audit. |
-| MVP-05 | `NEXT` | `P1` | User settings and reply modes | Context / Memory | Commands exist, but quiet and active mode settings are placeholders. | Persist quiet or active mode, digest time, learning time, and timezone; `查看设置` reflects stored values. |
+| MVP-05 | `DONE` | `P1` | User settings and reply modes | Context / Memory | User preferences now persist quiet or active mode, custom digest and learning times, fixed timezone, and the instant-news preference. Active mode sends a queue label and grounded summary after background processing. | Implemented on `2026-06-02`: direct and guided settings commands, persisted guided state, per-user Scheduler times, Trace, Audit, and automated tests. Pending real Feishu validation. |
 | MVP-06 | `NEXT` | `P1` | Three-question onboarding | Context / Memory | The Agent does not yet know user interests or goals. | First-use flow records focus topics, primary goal, and preferred delivery times within 30 seconds. |
 | MVP-07 | `NEXT` | `P1` | Feedback capture | Feedback / Evolution | The Agent cannot yet learn whether delivered content was useful. | Store useful, not useful, skip, not interested, and category-correction events for delivered items. |
 
@@ -115,7 +115,7 @@ Goal: test willingness to pay with up to `10` users.
 | TECH-01 | `PLANNED` | `P2` | PostgreSQL and Alembic migrations | SQLite local migration is sufficient for self-use, but not for external testing. | Before inviting external testers. |
 | TECH-02 | `DONE` | `P2` | Durable scheduler for nightly learning and Quick Awareness | Worker scans now enqueue fixed-time `20:30` learning and `08:30` digest Jobs with per-user daily dedupe. | Extend when user-configurable schedules are implemented. |
 | TECH-03 | `DONE` | `P2` | Delivery model and history table | Delivery history now supports nightly Deep Learning pushes and feedback attribution. | Extend fields only when Quick Awareness requires them. |
-| TECH-04 | `PLANNED` | `P2` | User and preference tables | Current user identity is channel sender ID only. | Implement with onboarding and settings. |
+| TECH-04 | `DONE` | `P2` | User preference table | Feishu sender ID remains the V0.1 user identity. Preferences now persist mode, delivery times, fixed timezone, instant-news preference, and guided-edit state. | Extend with a formal user profile during onboarding and external-test hardening. |
 | TECH-05 | `PLANNED` | `P2` | Structured cost and latency telemetry | Needed to compare models and control spend. | Add during 14-day validation. |
 | TECH-06 | `DEFERRED` | `P3` | OCR tooling | Useful for screenshot supplements. | Add with incomplete-content supplement flow. |
 | TECH-07 | `DEFERRED` | `P3` | Public search tooling | Useful for cautious enrichment, but increases source-governance complexity. | Add only after source labels and verification rules are extended. |
