@@ -68,7 +68,7 @@ loop.
 | --- | --- | --- | --- | --- | --- |
 | V01-01 | `DEFERRED` | `P2` | `查看整理状态` command | Observability / Channel Adapter | Add after durable background Jobs exist. |
 | V01-02 | `DEFERRED` | `P2` | Completion notification after background processing | Real-world Action | Revisit if users frequently ask whether整理 is finished; keep notifications restrained. |
-| V01-03 | `DEFERRED` | `P2` | Interactive Feishu cards | Channel Adapter / Feedback | Add when implementing reveal-answer and skip actions. |
+| V01-03 | `DEFERRED` | `P2` | Feishu bot menu for common commands | Channel Adapter / UX | Feasible through Feishu's native bot customized menu for application bots. Prefer the `发送文字消息` action first so clicks reuse existing text commands. Revisit after the core V0.1 loop is complete. |
 | V01-04 | `DEFERRED` | `P2` | Value-driven supplement flow for incomplete content | Governance / Feedback | Request screenshot or copied text only for high-value `C/D` candidates. |
 | V01-05 | `DEFERRED` | `P2` | Supplement ingestion and reparse | Tooling / Lifecycle | Add with `V01-04`; store copied text, screenshot OCR, and re-routing result. |
 | V01-06 | `DEFERRED` | `P2` | Duplicate-event merge for Quick Awareness | Ranking / Verification | Add with daily digest to prevent repeated reporting from occupying multiple slots. |
@@ -78,6 +78,7 @@ loop.
 | V01-10 | `DEFERRED` | `P2` | Parse latency and model-cost metrics | Observability | Add during 14-day self-use validation. |
 | V01-11 | `DEFERRED` | `P2` | Better user-facing evidence granularity | Verification / UX | Revisit after observing whether shortened evidence chunks are understandable. |
 | V01-12 | `DEFERRED` | `P2` | Compare `deepseek-v4-flash` and `deepseek-v4-pro` quality | Evolution | Run after collecting a stable real-content evaluation set. |
+| V01-13 | `DEFERRED` | `P2` | Interactive Feishu learning cards | Channel Adapter / Feedback | Upgrade question reveal, next-question, end, and skip actions from text commands to card buttons after the bot menu improvement. |
 
 ## 5. V0.2 Limited-Test Backlog
 
