@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Date, DateTime, ForeignKey, String, UniqueConstraint
+from sqlalchemy import JSON, Date, DateTime, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, utc_now
@@ -8,14 +8,6 @@ from app.models.base import Base, utc_now
 
 class Delivery(Base):
     __tablename__ = "deliveries"
-    __table_args__ = (
-        UniqueConstraint(
-            "user_id",
-            "delivery_type",
-            "delivery_date",
-            name="uq_delivery_user_type_date",
-        ),
-    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[str] = mapped_column(String(255), index=True)

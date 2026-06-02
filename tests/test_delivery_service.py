@@ -105,3 +105,29 @@ def test_formal_delivery_occurs_at_most_once_per_day() -> None:
         assert first is not None
         assert second is None
         assert len(session.scalars(select(Delivery)).all()) == 1
+
+
+def test_test_delivery_can_repeat_during_active_session() -> None:
+    session_local = _session_local()
+    sent = []
+
+    async def send_text(chat_id: str, text: str) -> None:
+        sent.append(text)
+
+    with session_local() as session:
+        _add_content(session)
+        for _ in range(2):
+            delivery = asyncio.run(
+                deliver_nightly_learning(
+                    session,
+                    user_id="ou_123",
+                    chat_id="oc_123",
+                    delivery_date=date(2026, 6, 2),
+                    send_text=send_text,
+                    is_test=True,
+                )
+            )
+            assert delivery is not None
+
+        assert len(session.scalars(select(Delivery)).all()) == 2
+        assert sent[0] == sent[1]
