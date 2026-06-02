@@ -122,6 +122,15 @@ Link intake sends `已收下，正在整理。` immediately, then enqueues a dur
 question generation. The `查看学习题` preview uses numbered questions, labeled
 answers, and shortened verified evidence excerpts.
 
+Start an active-recall learning session from Feishu with:
+
+```text
+开始学习
+```
+
+Continue step by step with `查看答案`, `下一题`, `结束学习`, or `今晚跳过`.
+Only one question is shown at a time, and learning progress is stored.
+
 After receiving one message, copy its chat ID into `FEISHU_TEST_CHAT_ID` and verify proactive delivery:
 
 ```bash

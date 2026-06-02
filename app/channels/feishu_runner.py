@@ -7,6 +7,13 @@ from app.jobs.repository import enqueue
 from app.services.command_service import reply_for_text
 from app.services.message_service import save_incoming_message
 from app.services.learning_service import preview_latest_learning_questions
+from app.services.learning_session_service import (
+    advance_session,
+    end_session,
+    reveal_current_answer,
+    skip_session,
+    start_or_resume_session,
+)
 from app.parsers.url_tools import extract_first_url
 from app.services.telemetry import record_audit, record_trace
 from app.settings import get_settings
@@ -14,6 +21,13 @@ from app.settings import get_settings
 logger = logging.getLogger(__name__)
 settings = get_settings()
 feishu_channel: FeishuChannelAdapter
+LEARNING_COMMANDS = {
+    "开始学习": start_or_resume_session,
+    "查看答案": reveal_current_answer,
+    "下一题": advance_session,
+    "结束学习": end_session,
+    "今晚跳过": skip_session,
+}
 
 
 async def handle_feishu_message(message: IncomingMessage) -> None:
@@ -26,6 +40,13 @@ async def handle_feishu_message(message: IncomingMessage) -> None:
     if message.text.strip() == "查看学习题":
         with SessionLocal() as session:
             reply = preview_latest_learning_questions(session, message.sender_id)
+        await _send_reply(message.chat_id, reply)
+        return
+
+    learning_command = LEARNING_COMMANDS.get(message.text.strip())
+    if learning_command:
+        with SessionLocal() as session:
+            reply = learning_command(session, message.sender_id).text
         await _send_reply(message.chat_id, reply)
         return
 
