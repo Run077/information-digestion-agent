@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.channels.feishu import FeishuChannelAdapter
 from app.services.delivery_service import deliver_nightly_learning
+from app.services.digest_service import deliver_quick_awareness_digest
 from app.services.telemetry import record_trace
 from app.orchestration.factory import build_content_pipeline
 from app.settings import get_settings
@@ -45,6 +46,18 @@ async def handle_nightly_learning_delivery(session: Session, payload: dict) -> N
     )
 
 
+async def handle_quick_awareness_digest(session: Session, payload: dict) -> None:
+    settings = get_settings()
+    channel = FeishuChannelAdapter(settings, _ignore_message)
+    await deliver_quick_awareness_digest(
+        session,
+        user_id=str(payload["user_id"]),
+        chat_id=str(payload["chat_id"]),
+        delivery_date=date.fromisoformat(str(payload["delivery_date"])),
+        send_text=channel.send_text,
+    )
+
+
 async def _ignore_message(_) -> None:
     return None
 
@@ -53,6 +66,7 @@ HANDLERS: dict[str, JobHandler] = {
     "echo": handle_echo,
     "process_link": handle_process_link,
     "nightly_learning_delivery": handle_nightly_learning_delivery,
+    "quick_awareness_digest": handle_quick_awareness_digest,
 }
 
 

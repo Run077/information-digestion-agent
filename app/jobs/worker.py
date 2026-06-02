@@ -3,7 +3,10 @@ import logging
 import time
 
 from app.jobs.handlers import dispatch_job
-from app.jobs.scheduler import enqueue_due_nightly_learning_jobs
+from app.jobs.scheduler import (
+    enqueue_due_nightly_learning_jobs,
+    enqueue_due_quick_awareness_jobs,
+)
 from app.jobs.repository import (
     claim_due_job,
     mark_completed,
@@ -61,6 +64,7 @@ def run_forever() -> None:
     logger.info("Worker started")
     while True:
         with SessionLocal() as session:
+            enqueue_due_quick_awareness_jobs(session)
             enqueue_due_nightly_learning_jobs(session)
             recovered = recover_stale_jobs(
                 session, lock_timeout_seconds=settings.job_lock_timeout_seconds

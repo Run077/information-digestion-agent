@@ -11,6 +11,7 @@ from app.services.telemetry import record_audit, record_trace
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 NIGHTLY_DELIVERY_TIME = time(hour=20, minute=30)
+QUICK_DIGEST_TIME = time(hour=8, minute=30)
 
 
 def enqueue_due_nightly_learning_jobs(
@@ -55,6 +56,55 @@ def enqueue_due_nightly_learning_jobs(
             entity_type="job",
             entity_id=str(job.id),
             reason="Daily 20:30 learning delivery scheduled.",
+        )
+        created += 1
+    if created:
+        session.commit()
+    return created
+
+
+def enqueue_due_quick_awareness_jobs(
+    session: Session, *, now: datetime | None = None
+) -> int:
+    local_now = (now or datetime.now(SHANGHAI)).astimezone(SHANGHAI)
+    if local_now.time() < QUICK_DIGEST_TIME:
+        return 0
+    delivery_date = local_now.date()
+    users = _latest_chat_by_user(session)
+    created = 0
+    for user_id, chat_id in users.items():
+        dedupe_key = f"quick_awareness:{user_id}:{delivery_date.isoformat()}"
+        existing = session.scalar(
+            select(Job).where(
+                Job.job_type == "quick_awareness_digest",
+                Job.payload["dedupe_key"].as_string() == dedupe_key,
+            )
+        )
+        if existing:
+            continue
+        job = enqueue(
+            session,
+            job_type="quick_awareness_digest",
+            payload={
+                "user_id": user_id,
+                "chat_id": chat_id,
+                "delivery_date": delivery_date.isoformat(),
+                "dedupe_key": dedupe_key,
+            },
+        )
+        session.flush()
+        record_trace(
+            session,
+            stage="lifecycle",
+            event_type="quick_awareness_job_enqueued",
+            metadata={"job_id": job.id, "user_id": user_id, "delivery_date": str(delivery_date)},
+        )
+        record_audit(
+            session,
+            action="quick_awareness_job_enqueued",
+            entity_type="job",
+            entity_id=str(job.id),
+            reason="Daily 08:30 Quick Awareness digest scheduled.",
         )
         created += 1
     if created:

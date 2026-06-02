@@ -11,9 +11,11 @@ class Delivery(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[str] = mapped_column(String(255), index=True)
-    content_id: Mapped[int] = mapped_column(ForeignKey("contents.id"), index=True)
-    learning_session_id: Mapped[int] = mapped_column(
-        ForeignKey("learning_sessions.id"), index=True
+    content_id: Mapped[int | None] = mapped_column(
+        ForeignKey("contents.id"), index=True, nullable=True
+    )
+    learning_session_id: Mapped[int | None] = mapped_column(
+        ForeignKey("learning_sessions.id"), index=True, nullable=True
     )
     delivery_type: Mapped[str] = mapped_column(String(64), index=True)
     delivery_date: Mapped[date] = mapped_column(Date, index=True)

@@ -139,6 +139,14 @@ immediately from Feishu with:
 测试晚间推送
 ```
 
+The Worker also schedules a restrained Quick Awareness digest at `08:30`
+(`Asia/Shanghai`) using up to three reliable items from the previous day,
+ranked by timeliness and value. For internal validation:
+
+```text
+测试快速知晓简报
+```
+
 After receiving one message, copy its chat ID into `FEISHU_TEST_CHAT_ID` and verify proactive delivery:
 
 ```bash
