@@ -95,6 +95,28 @@ def test_invalid_answers_preserve_step_and_topic_limits() -> None:
         assert profile.onboarding_step == "primary_goal"
 
 
+def test_full_preset_topic_labels_are_preserved() -> None:
+    session_local = _session_local()
+    with session_local() as session:
+        handle_onboarding_message(session, user_id="ou_123", text="开始引导")
+        handle_onboarding_message(
+            session,
+            user_id="ou_123",
+            text="AI 技术与方法 AI 行业新闻 AI 产品与案例 城市活动与美食 育儿与家庭 认知与人生建议",
+        )
+
+        profile = session.scalar(select(UserProfile))
+        assert profile is not None
+        assert profile.focus_topics == [
+            "AI 技术与方法",
+            "AI 行业新闻",
+            "AI 产品与案例",
+            "城市活动与美食",
+            "育儿与家庭",
+            "认知与人生建议",
+        ]
+
+
 def test_skip_prevents_repeat_invitation_and_restart_is_allowed() -> None:
     session_local = _session_local()
     with session_local() as session:

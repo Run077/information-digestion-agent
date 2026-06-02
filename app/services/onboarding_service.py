@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass
 
 from sqlalchemy import select
@@ -128,13 +129,19 @@ def handle_onboarding_message(
 
 
 def _parse_topics(text: str) -> tuple[list[str], str]:
-    tokens = text.split()
+    labels = sorted(TOPIC_OPTIONS.values(), key=len, reverse=True)
+    pattern = "|".join(re.escape(label) for label in labels) + r"|\S+"
+    tokens = re.findall(pattern, text)
     topics: list[str] = []
     for token in tokens:
         topic = TOPIC_OPTIONS.get(token, token).strip()
         if not topic:
             continue
-        if token not in TOPIC_OPTIONS and len(topic) > MAX_CUSTOM_TOPIC_LENGTH:
+        if (
+            token not in TOPIC_OPTIONS
+            and token not in TOPIC_OPTIONS.values()
+            and len(topic) > MAX_CUSTOM_TOPIC_LENGTH
+        ):
             return [], "自定义主题最多 30 个字符，请精简后重新发送。"
         if topic not in topics:
             topics.append(topic)
