@@ -52,7 +52,7 @@ Supported source parsers:
 | ID | Status | Priority | Feature | Harness Layer | Why It Matters | Acceptance Criteria |
 | --- | --- | --- | --- | --- | --- | --- |
 | MVP-01 | `DONE` | `P1` | Persist background processing as durable Jobs | Lifecycle / Execution | Link intake now creates a durable `process_link` Job; a separate Worker performs parsing and model work. | Implemented on `2026-06-02`: bounded retry, stale-lock recovery, Trace, and Audit. |
-| MVP-02 | `NEXT` | `P1` | Daily Deep Learning delivery at `20:30` | Lifecycle / Real-world Action | Verified question sets exist, but users still need to request them manually. | Each user receives at most one eligible learning item nightly; empty queue sends nothing; delivery history is stored. |
+| MVP-02 | `DONE` | `P1` | Daily Deep Learning delivery at `20:30` | Lifecycle / Real-world Action | Worker-side scheduling now creates one nightly delivery Job per user and proactively sends question `1/N`. | Implemented on `2026-06-02`: fixed `Asia/Shanghai` schedule, Delivery history, daily dedupe, active-session reuse, internal `测试晚间推送`, Trace, and Audit. |
 | MVP-03 | `DONE` | `P1` | Reveal answers one by one | Channel Adapter / Feedback | The text-command active-recall session now shows one question at a time and requires explicit answer reveal. | Implemented on `2026-06-02`: `开始学习`, `查看答案`, `下一题`, `结束学习`, `今晚跳过`, persisted progress, Trace, and Audit. |
 | MVP-04 | `NEXT` | `P1` | Quick Awareness digest at default `08:30` | Lifecycle / Ranking / Real-world Action | News and update content can be routed, but there is no daily digest yet. | Deliver the prior day's top three items; do not send empty digests; archive low-value items; persist delivery records. |
 | MVP-05 | `NEXT` | `P1` | User settings and reply modes | Context / Memory | Commands exist, but quiet and active mode settings are placeholders. | Persist quiet or active mode, digest time, learning time, and timezone; `查看设置` reflects stored values. |
@@ -112,8 +112,8 @@ Goal: test willingness to pay with up to `10` users.
 | ID | Status | Priority | Item | Why It Is Deferred | Trigger to Revisit |
 | --- | --- | --- | --- | --- | --- |
 | TECH-01 | `PLANNED` | `P2` | PostgreSQL and Alembic migrations | SQLite local migration is sufficient for self-use, but not for external testing. | Before inviting external testers. |
-| TECH-02 | `PLANNED` | `P2` | Durable scheduler | Existing Job skeleton is not yet connected to daily scheduling. | Implement with `MVP-02` and `MVP-04`. |
-| TECH-03 | `PLANNED` | `P2` | Delivery model and history table | Required for reliable scheduled pushes and feedback attribution. | Implement before scheduled delivery. |
+| TECH-02 | `PLANNED` | `P2` | Extend durable scheduler for Quick Awareness | The nightly Deep Learning scheduler is implemented; the `08:30` digest still needs the same pattern. | Implement with `MVP-04`. |
+| TECH-03 | `DONE` | `P2` | Delivery model and history table | Delivery history now supports nightly Deep Learning pushes and feedback attribution. | Extend fields only when Quick Awareness requires them. |
 | TECH-04 | `PLANNED` | `P2` | User and preference tables | Current user identity is channel sender ID only. | Implement with onboarding and settings. |
 | TECH-05 | `PLANNED` | `P2` | Structured cost and latency telemetry | Needed to compare models and control spend. | Add during 14-day validation. |
 | TECH-06 | `DEFERRED` | `P3` | OCR tooling | Useful for screenshot supplements. | Add with incomplete-content supplement flow. |

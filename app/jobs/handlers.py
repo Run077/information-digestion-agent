@@ -1,7 +1,10 @@
 from collections.abc import Awaitable, Callable
+from datetime import date
 
 from sqlalchemy.orm import Session
 
+from app.channels.feishu import FeishuChannelAdapter
+from app.services.delivery_service import deliver_nightly_learning
 from app.services.telemetry import record_trace
 from app.orchestration.factory import build_content_pipeline
 from app.settings import get_settings
@@ -30,9 +33,26 @@ async def handle_process_link(session: Session, payload: dict) -> None:
         raise ValueError("process_link Job did not contain a supported URL.")
 
 
+async def handle_nightly_learning_delivery(session: Session, payload: dict) -> None:
+    settings = get_settings()
+    channel = FeishuChannelAdapter(settings, _ignore_message)
+    await deliver_nightly_learning(
+        session,
+        user_id=str(payload["user_id"]),
+        chat_id=str(payload["chat_id"]),
+        delivery_date=date.fromisoformat(str(payload["delivery_date"])),
+        send_text=channel.send_text,
+    )
+
+
+async def _ignore_message(_) -> None:
+    return None
+
+
 HANDLERS: dict[str, JobHandler] = {
     "echo": handle_echo,
     "process_link": handle_process_link,
+    "nightly_learning_delivery": handle_nightly_learning_delivery,
 }
 
 

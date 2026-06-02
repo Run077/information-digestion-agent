@@ -131,6 +131,14 @@ Start an active-recall learning session from Feishu with:
 Continue step by step with `查看答案`, `下一题`, `结束学习`, or `今晚跳过`.
 Only one question is shown at a time, and learning progress is stored.
 
+The Worker schedules one nightly Deep Learning delivery per user at `20:30`
+(`Asia/Shanghai`). For internal validation, trigger the same delivery service
+immediately from Feishu with:
+
+```text
+测试晚间推送
+```
+
 After receiving one message, copy its chat ID into `FEISHU_TEST_CHAT_ID` and verify proactive delivery:
 
 ```bash

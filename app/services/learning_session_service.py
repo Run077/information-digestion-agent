@@ -51,6 +51,29 @@ def start_or_resume_session(session: Session, user_id: str) -> SessionReply:
     return SessionReply(_format_question(session, learning_session), learning_session.id)
 
 
+def start_session_for_content(
+    session: Session, user_id: str, content_id: int
+) -> SessionReply:
+    active = _active_session(session, user_id)
+    if active:
+        return SessionReply(_format_question(session, active), active.id)
+    if _question_count(session, content_id) < 3:
+        return SessionReply("当前内容没有足够的已验证学习题。")
+
+    learning_session = LearningSession(
+        user_id=user_id,
+        content_id=content_id,
+        status="active",
+        current_position=1,
+        answer_revealed=False,
+    )
+    session.add(learning_session)
+    session.flush()
+    _record_event(session, learning_session, "learning_session_started")
+    session.commit()
+    return SessionReply(_format_question(session, learning_session), learning_session.id)
+
+
 def reveal_current_answer(session: Session, user_id: str) -> SessionReply:
     learning_session = _active_session(session, user_id)
     if not learning_session:

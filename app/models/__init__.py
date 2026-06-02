@@ -1,5 +1,6 @@
 from app.models.audit import AuditEvent
 from app.models.content import Content, ParseAttempt
+from app.models.delivery import Delivery
 from app.models.job import Job
 from app.models.learning import LearningQuestion, LearningSession
 from app.models.message import ChannelMessage
@@ -9,6 +10,7 @@ __all__ = [
     "AuditEvent",
     "ChannelMessage",
     "Content",
+    "Delivery",
     "Job",
     "LearningQuestion",
     "LearningSession",

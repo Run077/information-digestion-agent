@@ -1,0 +1,45 @@
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import sessionmaker
+
+from app.jobs.scheduler import enqueue_due_nightly_learning_jobs
+from app.models.base import Base
+from app.models.job import Job
+from app.models.message import ChannelMessage
+
+SHANGHAI = ZoneInfo("Asia/Shanghai")
+
+
+def _session_local() -> sessionmaker:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    return sessionmaker(bind=engine, expire_on_commit=False)
+
+
+def test_scheduler_enqueues_once_after_2030() -> None:
+    session_local = _session_local()
+    with session_local() as session:
+        session.add(
+            ChannelMessage(
+                channel="feishu",
+                external_message_id="om_123",
+                chat_id="oc_123",
+                sender_id="ou_123",
+                message_type="text",
+                text="hello",
+            )
+        )
+        session.commit()
+
+        assert enqueue_due_nightly_learning_jobs(
+            session, now=datetime(2026, 6, 2, 20, 29, tzinfo=SHANGHAI)
+        ) == 0
+        assert enqueue_due_nightly_learning_jobs(
+            session, now=datetime(2026, 6, 2, 20, 30, tzinfo=SHANGHAI)
+        ) == 1
+        assert enqueue_due_nightly_learning_jobs(
+            session, now=datetime(2026, 6, 2, 21, 0, tzinfo=SHANGHAI)
+        ) == 0
+        assert len(session.scalars(select(Job)).all()) == 1

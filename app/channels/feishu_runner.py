@@ -1,9 +1,11 @@
 import logging
+from datetime import date
 
 from app.channels.base import IncomingMessage
 from app.channels.feishu import FeishuChannelAdapter
 from app.models.base import SessionLocal, create_all_tables
 from app.jobs.repository import enqueue
+from app.services.delivery_service import deliver_nightly_learning
 from app.services.command_service import reply_for_text
 from app.services.message_service import save_incoming_message
 from app.services.learning_service import preview_latest_learning_questions
@@ -41,6 +43,20 @@ async def handle_feishu_message(message: IncomingMessage) -> None:
         with SessionLocal() as session:
             reply = preview_latest_learning_questions(session, message.sender_id)
         await _send_reply(message.chat_id, reply)
+        return
+
+    if message.text.strip() == "测试晚间推送":
+        with SessionLocal() as session:
+            delivery = await deliver_nightly_learning(
+                session,
+                user_id=message.sender_id,
+                chat_id=message.chat_id,
+                delivery_date=date.today(),
+                send_text=feishu_channel.send_text,
+                is_test=True,
+            )
+        if not delivery:
+            await _send_reply(message.chat_id, "目前没有可推送的深度学习内容。")
         return
 
     learning_command = LEARNING_COMMANDS.get(message.text.strip())

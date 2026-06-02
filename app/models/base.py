@@ -21,7 +21,7 @@ SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
 
 def create_all_tables() -> None:
-    from app.models import audit, content, job, learning, message, trace  # noqa: F401
+    from app.models import audit, content, delivery, job, learning, message, trace  # noqa: F401
 
     Base.metadata.create_all(engine)
     _migrate_local_sqlite()
