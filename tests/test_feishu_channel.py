@@ -60,6 +60,26 @@ def test_normalize_feishu_menu_action_reads_event_key() -> None:
     assert action.action_key == "start_learning"
 
 
+def test_normalize_feishu_typed_menu_action_reads_event_key() -> None:
+    action = normalize_feishu_action(
+        SimpleNamespace(
+            header=SimpleNamespace(event_id="evt_typed"),
+            event=SimpleNamespace(
+                event_key="view_settings",
+                operator=SimpleNamespace(
+                    operator_id=SimpleNamespace(open_id="ou_123")
+                ),
+            ),
+        ),
+        action_source="menu",
+    )
+
+    assert action.external_event_id == "evt_typed"
+    assert action.chat_id == ""
+    assert action.sender_id == "ou_123"
+    assert action.action_key == "view_settings"
+
+
 def test_normalize_feishu_card_action_reads_button_value() -> None:
     action = normalize_feishu_action(
         {

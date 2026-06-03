@@ -6,6 +6,7 @@ from app.channels.feishu import FeishuChannelAdapter
 from app.channels.feishu_actions import UNSUPPORTED_ACTION_REPLY, action_to_text
 from app.channels.feishu_cards import build_learning_card
 from app.models.base import SessionLocal, create_all_tables
+from app.models.message import ChannelMessage
 from app.jobs.repository import enqueue
 from app.services.delivery_service import deliver_nightly_learning
 from app.services.digest_service import deliver_quick_awareness_digest
@@ -28,6 +29,7 @@ from app.services.learning_session_service import (
 from app.parsers.url_tools import extract_first_url
 from app.services.telemetry import record_audit, record_trace
 from app.settings import get_settings
+from sqlalchemy import select
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -54,8 +56,11 @@ async def handle_feishu_message(message: IncomingMessage) -> None:
 
 async def handle_feishu_action(action: IncomingAction) -> None:
     command_text = action_to_text(action)
+    with SessionLocal() as session:
+        chat_id = _resolve_action_chat_id(session, action)
     if not command_text:
-        await _send_reply(action.chat_id, UNSUPPORTED_ACTION_REPLY)
+        if chat_id:
+            await _send_reply(chat_id, UNSUPPORTED_ACTION_REPLY)
         with SessionLocal() as session:
             record_trace(
                 session,
@@ -63,7 +68,7 @@ async def handle_feishu_action(action: IncomingAction) -> None:
                 event_type="unsupported_feishu_action",
                 input_summary=action.action_key,
                 metadata={
-                    "chat_id": action.chat_id,
+                    "chat_id": chat_id,
                     "sender_id": action.sender_id,
                     "action_source": action.action_source,
                 },
@@ -82,7 +87,7 @@ async def handle_feishu_action(action: IncomingAction) -> None:
     message = IncomingMessage(
         channel=action.channel,
         external_message_id=action.external_event_id,
-        chat_id=action.chat_id,
+        chat_id=chat_id,
         sender_id=action.sender_id,
         message_type=f"action:{action.action_source}",
         text=command_text,
@@ -243,6 +248,22 @@ async def _route_message(message: IncomingMessage) -> None:
 
     reply = reply_for_text(message.text)
     await _send_reply(message.chat_id, reply)
+
+
+def _resolve_action_chat_id(session, action: IncomingAction) -> str:
+    if action.chat_id:
+        return action.chat_id
+    if not action.sender_id:
+        return ""
+    return (
+        session.scalar(
+            select(ChannelMessage.chat_id)
+            .where(ChannelMessage.sender_id == action.sender_id)
+            .order_by(ChannelMessage.id.desc())
+            .limit(1)
+        )
+        or ""
+    )
 
 
 async def _send_reply(chat_id: str, reply: str) -> None:

@@ -358,6 +358,46 @@ def test_menu_action_routes_to_settings(monkeypatch) -> None:
         )
 
 
+def test_menu_action_without_chat_id_uses_latest_user_chat(monkeypatch) -> None:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    session_local = sessionmaker(bind=engine, expire_on_commit=False)
+    monkeypatch.setattr(runner, "SessionLocal", session_local)
+    channel = FakeFeishuChannel()
+    monkeypatch.setattr(runner, "feishu_channel", channel, raising=False)
+
+    import asyncio
+
+    asyncio.run(
+        runner.handle_feishu_message(
+            IncomingMessage(
+                channel="feishu",
+                external_message_id="om_recent",
+                chat_id="oc_123",
+                sender_id="ou_123",
+                message_type="text",
+                text="帮助",
+            )
+        )
+    )
+    asyncio.run(
+        runner.handle_feishu_action(
+            IncomingAction(
+                channel="feishu",
+                external_event_id="evt_settings_no_chat",
+                chat_id="",
+                sender_id="ou_123",
+                action_source="menu",
+                action_key="view_settings",
+            )
+        )
+    )
+
+    assert channel.sent[0][0] == "oc_123"
+    assert channel.sent[1][0] == "oc_123"
+    assert "当前设置" in channel.sent[1][1]
+
+
 def test_menu_action_starts_learning_with_card(monkeypatch) -> None:
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)

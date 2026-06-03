@@ -54,8 +54,8 @@ class FeishuChannelAdapter:
             await self._on_action(incoming)
 
         channel.on("message", handle_message)
-        channel.on("application.bot.menu_v6", handle_menu)
-        channel.on("card.action.trigger", handle_card)
+        channel.on("cardAction", handle_card)
+        _register_bot_menu_processor(channel, handle_menu)
         return channel
 
     async def connect(self) -> None:
@@ -122,8 +122,6 @@ def normalize_feishu_action(event, *, action_source: str) -> IncomingAction:
         _get(body, ("operator", "chat_id")),
         getattr(event, "chat_id", ""),
     )
-    if not chat_id:
-        raise ValueError("Feishu action did not include a chat ID")
 
     sender_id = _first_text(
         _get(body, ("operator", "operator_id", "open_id")),
@@ -165,6 +163,14 @@ def _raw_payload(event) -> dict:
     data = getattr(event, "data", None)
     if isinstance(data, dict):
         return data
+    try:
+        from lark_oapi.channel._coerce import obj_to_dict
+
+        converted = obj_to_dict(event)
+        if isinstance(converted, dict):
+            return converted
+    except Exception:
+        return {}
     return {}
 
 
@@ -176,9 +182,10 @@ def _event_body(raw: dict) -> dict:
 def _get(payload: dict, path: tuple[str, ...]) -> Any:
     current: Any = payload
     for key in path:
-        if not isinstance(current, dict):
-            return ""
-        current = current.get(key, "")
+        if isinstance(current, dict):
+            current = current.get(key, "")
+        else:
+            current = getattr(current, key, "")
     return current
 
 
@@ -201,3 +208,23 @@ def _action_key(payload: dict) -> str:
         _get(payload, ("action", "value", "action_key")),
         _get(payload, ("action_key",)),
     )
+
+
+def _register_bot_menu_processor(channel, handler: Callable[[Any], Awaitable[None]]) -> None:
+    original_build_dispatcher = channel._build_dispatcher
+
+    def build_dispatcher_with_bot_menu():
+        dispatcher = original_build_dispatcher()
+        try:
+            from lark_oapi.api.application.v6.processor import (
+                P2ApplicationBotMenuV6Processor,
+            )
+
+            dispatcher._processorMap["p2.application.bot.menu_v6"] = (
+                P2ApplicationBotMenuV6Processor(lambda data: channel.schedule(handler(data)))
+            )
+        except Exception:
+            logger.exception("Failed to register Feishu bot menu processor")
+        return dispatcher
+
+    channel._build_dispatcher = build_dispatcher_with_bot_menu
