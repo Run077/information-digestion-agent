@@ -53,6 +53,7 @@ async def handle_nightly_learning_delivery(session: Session, payload: dict) -> N
         chat_id=str(payload["chat_id"]),
         delivery_date=date.fromisoformat(str(payload["delivery_date"])),
         send_text=channel.send_text,
+        send_card=channel.send_card,
     )
 
 

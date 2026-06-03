@@ -78,6 +78,77 @@ def test_digest_ranks_by_timeliness_and_limits_to_three() -> None:
         assert "资讯 4" not in sent[0]
 
 
+def test_digest_can_send_card_with_feedback_buttons() -> None:
+    session_local = _session_local()
+    sent_text = []
+    sent_cards = []
+
+    async def send_text(chat_id: str, text: str) -> None:
+        sent_text.append(text)
+
+    async def send_card(chat_id: str, card: dict) -> None:
+        sent_cards.append(card)
+
+    with session_local() as session:
+        _add_item(session, item_id=1, timeliness=80, value=90)
+        session.commit()
+
+        delivery = asyncio.run(
+            deliver_quick_awareness_digest(
+                session,
+                user_id="ou_123",
+                chat_id="oc_123",
+                delivery_date=date(2026, 6, 2),
+                send_text=send_text,
+                send_card=send_card,
+            )
+        )
+
+        assert delivery is not None
+        assert sent_text == []
+        assert len(sent_cards) == 1
+        actions = [
+            button["value"]
+            for element in sent_cards[0]["elements"]
+            if element["tag"] == "action"
+            for button in element["actions"]
+        ]
+        assert actions == [
+            {"action": "feedback_useful", "position": 1},
+            {"action": "feedback_wrong_category", "position": 1},
+            {"action": "feedback_too_long", "position": 1},
+        ]
+
+
+def test_digest_card_failure_falls_back_to_text() -> None:
+    session_local = _session_local()
+    sent_text = []
+
+    async def send_text(chat_id: str, text: str) -> None:
+        sent_text.append(text)
+
+    async def send_card(chat_id: str, card: dict) -> None:
+        raise RuntimeError("card unavailable")
+
+    with session_local() as session:
+        _add_item(session, item_id=1, timeliness=80, value=90)
+        session.commit()
+
+        delivery = asyncio.run(
+            deliver_quick_awareness_digest(
+                session,
+                user_id="ou_123",
+                chat_id="oc_123",
+                delivery_date=date(2026, 6, 2),
+                send_text=send_text,
+                send_card=send_card,
+            )
+        )
+
+        assert delivery is not None
+        assert "昨天有 1 条" in sent_text[0]
+
+
 def test_formal_digest_occurs_at_most_once_per_day() -> None:
     session_local = _session_local()
 

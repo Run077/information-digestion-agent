@@ -2,12 +2,14 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
 from app.channels.base import IncomingMessage
+from app.channels.base import IncomingAction
 from app.models.audit import AuditEvent
 from app.models.base import Base
 from app.models.content import Content
 from app.models.delivery import Delivery
 from app.models.feedback import FeedbackEvent
 from app.models.job import Job
+from app.models.learning import LearningQuestion
 from app.models.profile import UserProfile
 from app.models.trace import TraceEvent
 import app.channels.feishu_runner as runner
@@ -18,9 +20,13 @@ from datetime import date
 class FakeFeishuChannel:
     def __init__(self) -> None:
         self.sent: list[tuple[str, str]] = []
+        self.cards: list[tuple[str, dict]] = []
 
     async def send_text(self, chat_id: str, reply: str) -> None:
         self.sent.append((chat_id, reply))
+
+    async def send_card(self, chat_id: str, card: dict) -> None:
+        self.cards.append((chat_id, card))
 
 
 def test_link_submission_is_acknowledged_and_enqueued(monkeypatch) -> None:
@@ -319,3 +325,210 @@ def test_link_during_pending_category_correction_is_not_blocked(monkeypatch) -> 
         assert pending is not None
         assert pending.status == "pending_correction"
         assert channel.sent == [("oc_123", "已收下，正在整理。")]
+
+
+def test_menu_action_routes_to_settings(monkeypatch) -> None:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    session_local = sessionmaker(bind=engine, expire_on_commit=False)
+    monkeypatch.setattr(runner, "SessionLocal", session_local)
+    channel = FakeFeishuChannel()
+    monkeypatch.setattr(runner, "feishu_channel", channel, raising=False)
+
+    import asyncio
+
+    asyncio.run(
+        runner.handle_feishu_action(
+            IncomingAction(
+                channel="feishu",
+                external_event_id="evt_settings",
+                chat_id="oc_123",
+                sender_id="ou_123",
+                action_source="menu",
+                action_key="view_settings",
+            )
+        )
+    )
+
+    assert len(channel.sent) == 1
+    assert "当前设置" in channel.sent[0][1]
+    with session_local() as session:
+        assert session.scalar(
+            select(TraceEvent).where(TraceEvent.event_type == "feishu_action_routed")
+        )
+
+
+def test_menu_action_starts_learning_with_card(monkeypatch) -> None:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    session_local = sessionmaker(bind=engine, expire_on_commit=False)
+    monkeypatch.setattr(runner, "SessionLocal", session_local)
+    channel = FakeFeishuChannel()
+    monkeypatch.setattr(runner, "feishu_channel", channel, raising=False)
+    _add_deep_learning_content(session_local)
+
+    import asyncio
+
+    asyncio.run(
+        runner.handle_feishu_action(
+            IncomingAction(
+                channel="feishu",
+                external_event_id="evt_start_learning",
+                chat_id="oc_123",
+                sender_id="ou_123",
+                action_source="menu",
+                action_key="start_learning",
+            )
+        )
+    )
+
+    assert channel.sent == []
+    assert len(channel.cards) == 1
+    assert channel.cards[0][1]["header"]["title"]["content"] == "深度学习"
+    button_values = [
+        button["value"]["action"]
+        for element in channel.cards[0][1]["elements"]
+        if element["tag"] == "action"
+        for button in element["actions"]
+    ]
+    assert button_values == ["reveal_answer", "end_learning"]
+
+
+def test_learning_card_action_reveals_answer_card(monkeypatch) -> None:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    session_local = sessionmaker(bind=engine, expire_on_commit=False)
+    monkeypatch.setattr(runner, "SessionLocal", session_local)
+    channel = FakeFeishuChannel()
+    monkeypatch.setattr(runner, "feishu_channel", channel, raising=False)
+    _add_deep_learning_content(session_local)
+
+    import asyncio
+
+    asyncio.run(
+        runner.handle_feishu_action(
+            IncomingAction(
+                channel="feishu",
+                external_event_id="evt_start",
+                chat_id="oc_123",
+                sender_id="ou_123",
+                action_source="menu",
+                action_key="start_learning",
+            )
+        )
+    )
+    asyncio.run(
+        runner.handle_feishu_action(
+            IncomingAction(
+                channel="feishu",
+                external_event_id="evt_answer",
+                chat_id="oc_123",
+                sender_id="ou_123",
+                action_source="card",
+                action_key="reveal_answer",
+            )
+        )
+    )
+
+    assert len(channel.cards) == 2
+    assert "第 1 题参考答案" in channel.cards[1][1]["header"]["title"]["content"]
+    actions = [
+        button["value"]["action"]
+        for element in channel.cards[1][1]["elements"]
+        if element["tag"] == "action"
+        for button in element["actions"]
+    ]
+    assert actions == ["next_question", "end_learning"]
+
+
+def test_feedback_card_action_records_delivery_feedback(monkeypatch) -> None:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    session_local = sessionmaker(bind=engine, expire_on_commit=False)
+    monkeypatch.setattr(runner, "SessionLocal", session_local)
+    channel = FakeFeishuChannel()
+    monkeypatch.setattr(runner, "feishu_channel", channel, raising=False)
+    with session_local() as session:
+        session.add(
+            Content(
+                id=1,
+                user_id="ou_123",
+                original_url="https://example.com/1",
+                normalized_url="https://example.com/1",
+                source_platform="wechat_article",
+                source_type="direct",
+                title="资讯",
+                source_text="正文",
+                confidence_level="A",
+                confidence_reason="ok",
+                queue_type="quick_awareness",
+            )
+        )
+        session.add(
+            Delivery(
+                user_id="ou_123",
+                content_id=None,
+                learning_session_id=None,
+                delivery_type="quick_awareness_digest_test",
+                delivery_date=date(2026, 6, 3),
+                chat_id="oc_123",
+                status="sent",
+                sent_at=utc_now(),
+                payload_json={"content_ids": [1]},
+            )
+        )
+        session.commit()
+
+    import asyncio
+
+    asyncio.run(
+        runner.handle_feishu_action(
+            IncomingAction(
+                channel="feishu",
+                external_event_id="evt_feedback_useful",
+                chat_id="oc_123",
+                sender_id="ou_123",
+                action_source="card",
+                action_key="feedback_useful",
+                value={"position": 1},
+            )
+        )
+    )
+
+    with session_local() as session:
+        event = session.scalar(select(FeedbackEvent))
+        assert event is not None
+        assert event.feedback_type == "useful"
+        assert channel.sent == [("oc_123", "已记录：第 1 条，有用。")]
+
+
+def _add_deep_learning_content(session_local) -> None:
+    with session_local() as session:
+        content = Content(
+            user_id="ou_123",
+            original_url="https://mp.weixin.qq.com/s/learn",
+            normalized_url="https://mp.weixin.qq.com/s/learn",
+            source_platform="wechat_article",
+            source_type="direct",
+            title="Harness 教程",
+            source_text="完整正文",
+            confidence_level="A",
+            confidence_reason="ok",
+            queue_type="deep_learning",
+        )
+        session.add(content)
+        session.flush()
+        for position in range(1, 4):
+            session.add(
+                LearningQuestion(
+                    content_id=content.id,
+                    position=position,
+                    question=f"问题 {position}",
+                    answer=f"答案 {position}",
+                    citation_text=f"依据 {position}",
+                    citation_start=0,
+                    citation_end=1,
+                    verification_status="verified",
+                )
+            )
+        session.commit()

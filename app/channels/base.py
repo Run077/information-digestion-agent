@@ -13,5 +13,17 @@ class IncomingMessage:
     raw_payload: dict = field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class IncomingAction:
+    channel: str
+    external_event_id: str
+    chat_id: str
+    sender_id: str
+    action_source: str
+    action_key: str
+    value: dict = field(default_factory=dict)
+    raw_payload: dict = field(default_factory=dict)
+
+
 class ChannelAdapter(Protocol):
     async def send_text(self, chat_id: str, text: str) -> None: ...

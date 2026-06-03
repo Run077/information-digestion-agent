@@ -1,8 +1,10 @@
 import logging
 from datetime import date
 
-from app.channels.base import IncomingMessage
+from app.channels.base import IncomingAction, IncomingMessage
 from app.channels.feishu import FeishuChannelAdapter
+from app.channels.feishu_actions import UNSUPPORTED_ACTION_REPLY, action_to_text
+from app.channels.feishu_cards import build_learning_card
 from app.models.base import SessionLocal, create_all_tables
 from app.jobs.repository import enqueue
 from app.services.delivery_service import deliver_nightly_learning
@@ -47,6 +49,84 @@ async def handle_feishu_message(message: IncomingMessage) -> None:
         logger.info("Ignoring duplicate Feishu message %s", message.external_message_id)
         return
 
+    await _route_message(message)
+
+
+async def handle_feishu_action(action: IncomingAction) -> None:
+    command_text = action_to_text(action)
+    if not command_text:
+        await _send_reply(action.chat_id, UNSUPPORTED_ACTION_REPLY)
+        with SessionLocal() as session:
+            record_trace(
+                session,
+                stage="task_intake",
+                event_type="unsupported_feishu_action",
+                input_summary=action.action_key,
+                metadata={
+                    "chat_id": action.chat_id,
+                    "sender_id": action.sender_id,
+                    "action_source": action.action_source,
+                },
+            )
+            record_audit(
+                session,
+                actor=action.sender_id,
+                action="unsupported_feishu_action",
+                entity_type="feishu_action",
+                entity_id=action.external_event_id,
+                reason=action.action_key,
+            )
+            session.commit()
+        return
+
+    message = IncomingMessage(
+        channel=action.channel,
+        external_message_id=action.external_event_id,
+        chat_id=action.chat_id,
+        sender_id=action.sender_id,
+        message_type=f"action:{action.action_source}",
+        text=command_text,
+        raw_payload={
+            "action_source": action.action_source,
+            "action_key": action.action_key,
+            "value": action.value,
+            "raw": action.raw_payload,
+        },
+    )
+    with SessionLocal() as session:
+        is_new = save_incoming_message(session, message)
+    if not is_new:
+        logger.info("Ignoring duplicate Feishu action %s", action.external_event_id)
+        return
+
+    with SessionLocal() as session:
+        record_trace(
+            session,
+            stage="task_intake",
+            event_type="feishu_action_routed",
+            input_summary=action.action_key,
+            output_summary=command_text,
+            metadata={
+                "chat_id": action.chat_id,
+                "sender_id": action.sender_id,
+                "action_source": action.action_source,
+            },
+        )
+        record_audit(
+            session,
+            actor=action.sender_id,
+            action="feishu_action_routed",
+            entity_type="feishu_action",
+            entity_id=action.external_event_id,
+            reason=command_text,
+            metadata={"action_source": action.action_source},
+        )
+        session.commit()
+
+    await _route_message(message)
+
+
+async def _route_message(message: IncomingMessage) -> None:
     if message.text.strip() == "查看学习题":
         with SessionLocal() as session:
             reply = preview_latest_learning_questions(session, message.sender_id)
@@ -76,6 +156,7 @@ async def handle_feishu_message(message: IncomingMessage) -> None:
                 delivery_date=date.today(),
                 content_date=date.today(),
                 send_text=feishu_channel.send_text,
+                send_card=getattr(feishu_channel, "send_card", None),
                 is_test=True,
             )
         if not delivery:
@@ -86,7 +167,7 @@ async def handle_feishu_message(message: IncomingMessage) -> None:
     if learning_command:
         with SessionLocal() as session:
             reply = learning_command(session, message.sender_id).text
-        await _send_reply(message.chat_id, reply)
+        await _send_learning_reply(message.chat_id, reply)
         return
 
     if message.text.strip() == "帮助":
@@ -184,13 +265,57 @@ async def _send_reply(chat_id: str, reply: str) -> None:
         session.commit()
 
 
+async def _send_learning_reply(chat_id: str, reply: str) -> None:
+    card = build_learning_card(reply)
+    if card and hasattr(feishu_channel, "send_card"):
+        try:
+            await feishu_channel.send_card(chat_id, card)
+            with SessionLocal() as session:
+                record_trace(
+                    session,
+                    stage="real_world_action",
+                    event_type="learning_card_sent",
+                    output_summary=reply,
+                    metadata={"chat_id": chat_id},
+                )
+                record_audit(
+                    session,
+                    action="learning_card_sent",
+                    entity_type="chat",
+                    entity_id=chat_id,
+                    reason="Learning reply sent as Feishu interactive card.",
+                )
+                session.commit()
+            return
+        except Exception as exc:
+            with SessionLocal() as session:
+                record_trace(
+                    session,
+                    stage="real_world_action",
+                    event_type="learning_card_fallback",
+                    output_summary=str(exc),
+                    metadata={"chat_id": chat_id},
+                )
+                record_audit(
+                    session,
+                    action="learning_card_fallback",
+                    entity_type="chat",
+                    entity_id=chat_id,
+                    reason=str(exc),
+                )
+                session.commit()
+    await _send_reply(chat_id, reply)
+
+
 def main() -> None:
     global feishu_channel
 
     if not settings.feishu_enabled:
         raise ValueError("Set FEISHU_ENABLED=true before starting the Feishu channel")
     create_all_tables()
-    feishu_channel = FeishuChannelAdapter(settings, handle_feishu_message)
+    feishu_channel = FeishuChannelAdapter(
+        settings, handle_feishu_message, handle_feishu_action
+    )
     feishu_channel.run_forever()
 
 

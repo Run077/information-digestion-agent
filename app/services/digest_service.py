@@ -8,9 +8,11 @@ from sqlalchemy.orm import Session
 from app.models.base import utc_now
 from app.models.content import Content
 from app.models.delivery import Delivery
+from app.channels.feishu_cards import build_quick_awareness_digest_card
 from app.services.telemetry import record_audit, record_trace
 
 TextSender = Callable[[str, str], Awaitable[None]]
+CardSender = Callable[[str, dict], Awaitable[None]]
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 
 
@@ -21,6 +23,7 @@ async def deliver_quick_awareness_digest(
     chat_id: str,
     delivery_date: date,
     send_text: TextSender,
+    send_card: CardSender | None = None,
     is_test: bool = False,
     content_date: date | None = None,
 ) -> Delivery | None:
@@ -56,7 +59,20 @@ async def deliver_quick_awareness_digest(
     session.add(delivery)
     session.flush()
     try:
-        await send_text(chat_id, text)
+        if send_card:
+            try:
+                await send_card(chat_id, build_quick_awareness_digest_card(items))
+                _record_event(session, delivery, "quick_awareness_digest_card_sent")
+            except Exception as exc:
+                _record_event(
+                    session,
+                    delivery,
+                    "quick_awareness_digest_card_fallback",
+                    str(exc),
+                )
+                await send_text(chat_id, text)
+        else:
+            await send_text(chat_id, text)
     except Exception as exc:
         delivery.status = "failed"
         _record_event(session, delivery, "quick_awareness_digest_failed", str(exc))
