@@ -434,6 +434,84 @@ def test_text_settings_command_sends_settings_card(monkeypatch) -> None:
     assert actions == ["switch_quiet_mode", "switch_active_mode", "modify_delivery_time"]
 
 
+def test_text_onboarding_command_sends_onboarding_card(monkeypatch) -> None:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    session_local = sessionmaker(bind=engine, expire_on_commit=False)
+    monkeypatch.setattr(runner, "SessionLocal", session_local)
+    channel = FakeFeishuChannel()
+    monkeypatch.setattr(runner, "feishu_channel", channel, raising=False)
+
+    import asyncio
+
+    asyncio.run(
+        runner.handle_feishu_message(
+            IncomingMessage(
+                channel="feishu",
+                external_message_id="om_onboarding_text",
+                chat_id="oc_123",
+                sender_id="ou_123",
+                message_type="text",
+                text="完善偏好",
+            )
+        )
+    )
+
+    assert channel.sent == []
+    assert len(channel.cards) == 1
+    assert channel.cards[0][1]["header"]["title"]["content"] == "完善偏好"
+    actions = [
+        button["value"]
+        for element in channel.cards[0][1]["elements"]
+        if element["tag"] == "action"
+        for button in element["actions"]
+    ]
+    assert actions[0] == {"action": "send_text", "text": "1"}
+    assert len(actions) == 6
+
+
+def test_onboarding_card_action_advances_to_next_question_card(monkeypatch) -> None:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    session_local = sessionmaker(bind=engine, expire_on_commit=False)
+    monkeypatch.setattr(runner, "SessionLocal", session_local)
+    channel = FakeFeishuChannel()
+    monkeypatch.setattr(runner, "feishu_channel", channel, raising=False)
+
+    import asyncio
+
+    asyncio.run(
+        runner.handle_feishu_message(
+            IncomingMessage(
+                channel="feishu",
+                external_message_id="om_onboarding_start",
+                chat_id="oc_123",
+                sender_id="ou_123",
+                message_type="text",
+                text="完善偏好",
+            )
+        )
+    )
+    asyncio.run(
+        runner.handle_feishu_action(
+            IncomingAction(
+                channel="feishu",
+                external_event_id="evt_onboarding_answer_1",
+                chat_id="oc_123",
+                sender_id="ou_123",
+                action_source="card",
+                action_key="send_text",
+                value={"text": "1"},
+            )
+        )
+    )
+
+    assert channel.sent == []
+    assert len(channel.cards) == 2
+    assert channel.cards[1][1]["header"]["title"]["content"] == "完善偏好"
+    assert "第 2/3 题" in channel.cards[1][1]["elements"][0]["text"]["content"]
+
+
 def test_text_quick_awareness_command_sends_digest_card(monkeypatch) -> None:
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)

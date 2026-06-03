@@ -4,7 +4,11 @@ from datetime import date
 from app.channels.base import IncomingAction, IncomingMessage
 from app.channels.feishu import FeishuChannelAdapter
 from app.channels.feishu_actions import UNSUPPORTED_ACTION_REPLY, action_to_text
-from app.channels.feishu_cards import build_learning_card, build_settings_card
+from app.channels.feishu_cards import (
+    build_learning_card,
+    build_onboarding_card,
+    build_settings_card,
+)
 from app.models.base import SessionLocal, create_all_tables
 from app.models.message import ChannelMessage
 from app.jobs.repository import enqueue
@@ -185,7 +189,7 @@ async def _route_message(message: IncomingMessage) -> None:
             onboarding_reply = handle_onboarding_message(
                 session, user_id=message.sender_id, text=message.text
             )
-        await _send_reply(message.chat_id, onboarding_reply.text)
+        await _send_onboarding_reply(message.chat_id, onboarding_reply.text)
         return
 
     with SessionLocal() as session:
@@ -244,7 +248,7 @@ async def _route_message(message: IncomingMessage) -> None:
             session, user_id=message.sender_id, text=message.text
         )
     if onboarding_reply.handled:
-        await _send_reply(message.chat_id, onboarding_reply.text)
+        await _send_onboarding_reply(message.chat_id, onboarding_reply.text)
         return
 
     reply = reply_for_text(message.text)
@@ -363,6 +367,48 @@ async def _send_settings_reply(chat_id: str, reply: str) -> None:
                 record_audit(
                     session,
                     action="settings_card_fallback",
+                    entity_type="chat",
+                    entity_id=chat_id,
+                    reason=str(exc),
+                )
+                session.commit()
+    await _send_reply(chat_id, reply)
+
+
+async def _send_onboarding_reply(chat_id: str, reply: str) -> None:
+    card = build_onboarding_card(reply)
+    if card and hasattr(feishu_channel, "send_card"):
+        try:
+            await feishu_channel.send_card(chat_id, card)
+            with SessionLocal() as session:
+                record_trace(
+                    session,
+                    stage="real_world_action",
+                    event_type="onboarding_card_sent",
+                    output_summary=reply,
+                    metadata={"chat_id": chat_id},
+                )
+                record_audit(
+                    session,
+                    action="onboarding_card_sent",
+                    entity_type="chat",
+                    entity_id=chat_id,
+                    reason="Onboarding reply sent as Feishu interactive card.",
+                )
+                session.commit()
+            return
+        except Exception as exc:
+            with SessionLocal() as session:
+                record_trace(
+                    session,
+                    stage="real_world_action",
+                    event_type="onboarding_card_fallback",
+                    output_summary=str(exc),
+                    metadata={"chat_id": chat_id},
+                )
+                record_audit(
+                    session,
+                    action="onboarding_card_fallback",
                     entity_type="chat",
                     entity_id=chat_id,
                     reason=str(exc),

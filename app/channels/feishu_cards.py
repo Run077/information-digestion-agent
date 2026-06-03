@@ -78,6 +78,45 @@ def build_settings_card(text: str) -> dict[str, Any] | None:
     )
 
 
+def build_onboarding_card(text: str) -> dict[str, Any] | None:
+    if text.startswith("第 1/3 题"):
+        return _card(
+            title="完善偏好",
+            body=text,
+            actions=[
+                _button("1 AI 新闻", "send_text", primary=True, extra={"text": "1"}),
+                _button("2 产品案例", "send_text", extra={"text": "2"}),
+                _button("3 技术方法", "send_text", extra={"text": "3"}),
+                _button("4 城市美食", "send_text", extra={"text": "4"}),
+                _button("5 育儿家庭", "send_text", extra={"text": "5"}),
+                _button("6 认知建议", "send_text", extra={"text": "6"}),
+            ],
+        )
+    if text.startswith("第 2/3 题"):
+        return _card(
+            title="完善偏好",
+            body=text,
+            actions=[
+                _button("1 跟进资讯", "send_text", primary=True, extra={"text": "1"}),
+                _button("2 系统学习", "send_text", extra={"text": "2"}),
+                _button("3 发现体验", "send_text", extra={"text": "3"}),
+                _button("4 沉淀观点", "send_text", extra={"text": "4"}),
+            ],
+        )
+    if text.startswith("第 3/3 题"):
+        return _card(
+            title="完善偏好",
+            body=text,
+            actions=[
+                _button("使用默认时间", "send_text", primary=True, extra={"text": "1"}),
+                _button("自定义时间", "send_text", extra={"text": "2"}),
+            ],
+        )
+    if text.startswith("引导已完成") or text.startswith("画像偏好已保存"):
+        return _card(title="完善偏好", body=text, actions=[])
+    return None
+
+
 def build_feedback_actions(position: int | None = None) -> list[dict[str, Any]]:
     value = {"position": position} if position else {}
     return [
@@ -90,20 +129,26 @@ def build_feedback_actions(position: int | None = None) -> list[dict[str, Any]]:
 def _card(
     *, title: str, body: str, actions: list[dict[str, Any]]
 ) -> dict[str, Any]:
+    elements: list[dict[str, Any]] = [
+        {
+            "tag": "div",
+            "text": {"tag": "lark_md", "content": body},
+        }
+    ]
+    if actions:
+        elements.extend(
+            [
+                {"tag": "hr"},
+                {"tag": "action", "actions": actions},
+            ]
+        )
     return {
         "config": {"wide_screen_mode": True},
         "header": {
             "template": "blue",
             "title": {"tag": "plain_text", "content": title},
         },
-        "elements": [
-            {
-                "tag": "div",
-                "text": {"tag": "lark_md", "content": body},
-            },
-            {"tag": "hr"},
-            {"tag": "action", "actions": actions},
-        ],
+        "elements": elements,
     }
 
 

@@ -33,6 +33,9 @@ FEEDBACK_ACTION_TO_TEXT = {
 
 
 def action_to_text(action: IncomingAction) -> str:
+    if action.action_key == "send_text":
+        text = action.value.get("text")
+        return str(text).strip() if text is not None else ""
     if action.action_key in ACTION_TO_TEXT:
         return ACTION_TO_TEXT[action.action_key]
     if action.action_key in FEEDBACK_ACTION_TO_TEXT:
