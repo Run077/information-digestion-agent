@@ -5,8 +5,8 @@ UNSUPPORTED_ACTION_REPLY = "这个操作暂时还不支持。"
 ACTION_TO_TEXT = {
     "start_learning": "开始学习",
     "开始学习": "开始学习",
-    "quick_awareness_digest": "测试快速知晓简报",
-    "快速知晓": "测试快速知晓简报",
+    "quick_awareness_digest": "快速知晓",
+    "快速知晓": "快速知晓",
     "view_settings": "查看设置",
     "查看设置": "查看设置",
     "complete_preferences": "完善偏好",
@@ -17,6 +17,9 @@ ACTION_TO_TEXT = {
     "下一题": "下一题",
     "end_learning": "结束学习",
     "结束学习": "结束学习",
+    "switch_quiet_mode": "切换到安静模式",
+    "switch_active_mode": "切换到积极模式",
+    "modify_delivery_time": "修改推送时间",
 }
 
 FEEDBACK_ACTION_TO_TEXT = {

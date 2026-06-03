@@ -64,6 +64,20 @@ def build_learning_card(text: str) -> dict[str, Any] | None:
     return None
 
 
+def build_settings_card(text: str) -> dict[str, Any] | None:
+    if not text.startswith("当前设置"):
+        return None
+    return _card(
+        title="当前设置",
+        body=text,
+        actions=[
+            _button("安静模式", "switch_quiet_mode"),
+            _button("积极模式", "switch_active_mode", primary=True),
+            _button("修改时间", "modify_delivery_time"),
+        ],
+    )
+
+
 def build_feedback_actions(position: int | None = None) -> list[dict[str, Any]]:
     value = {"position": position} if position else {}
     return [

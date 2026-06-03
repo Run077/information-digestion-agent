@@ -14,7 +14,8 @@ from app.models.profile import UserProfile
 from app.models.trace import TraceEvent
 import app.channels.feishu_runner as runner
 from app.models.base import utc_now
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 
 class FakeFeishuChannel:
@@ -350,8 +351,9 @@ def test_menu_action_routes_to_settings(monkeypatch) -> None:
         )
     )
 
-    assert len(channel.sent) == 1
-    assert "当前设置" in channel.sent[0][1]
+    assert channel.sent == []
+    assert len(channel.cards) == 1
+    assert channel.cards[0][1]["header"]["title"]["content"] == "当前设置"
     with session_local() as session:
         assert session.scalar(
             select(TraceEvent).where(TraceEvent.event_type == "feishu_action_routed")
@@ -394,8 +396,71 @@ def test_menu_action_without_chat_id_uses_latest_user_chat(monkeypatch) -> None:
     )
 
     assert channel.sent[0][0] == "oc_123"
-    assert channel.sent[1][0] == "oc_123"
-    assert "当前设置" in channel.sent[1][1]
+    assert channel.cards[0][0] == "oc_123"
+    assert channel.cards[0][1]["header"]["title"]["content"] == "当前设置"
+
+
+def test_text_settings_command_sends_settings_card(monkeypatch) -> None:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    session_local = sessionmaker(bind=engine, expire_on_commit=False)
+    monkeypatch.setattr(runner, "SessionLocal", session_local)
+    channel = FakeFeishuChannel()
+    monkeypatch.setattr(runner, "feishu_channel", channel, raising=False)
+
+    import asyncio
+
+    asyncio.run(
+        runner.handle_feishu_message(
+            IncomingMessage(
+                channel="feishu",
+                external_message_id="om_settings_text",
+                chat_id="oc_123",
+                sender_id="ou_123",
+                message_type="text",
+                text="查看设置",
+            )
+        )
+    )
+
+    assert channel.sent == []
+    assert len(channel.cards) == 1
+    actions = [
+        button["value"]["action"]
+        for element in channel.cards[0][1]["elements"]
+        if element["tag"] == "action"
+        for button in element["actions"]
+    ]
+    assert actions == ["switch_quiet_mode", "switch_active_mode", "modify_delivery_time"]
+
+
+def test_text_quick_awareness_command_sends_digest_card(monkeypatch) -> None:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    session_local = sessionmaker(bind=engine, expire_on_commit=False)
+    monkeypatch.setattr(runner, "SessionLocal", session_local)
+    channel = FakeFeishuChannel()
+    monkeypatch.setattr(runner, "feishu_channel", channel, raising=False)
+    _add_quick_awareness_content(session_local)
+
+    import asyncio
+
+    asyncio.run(
+        runner.handle_feishu_message(
+            IncomingMessage(
+                channel="feishu",
+                external_message_id="om_quick_text",
+                chat_id="oc_123",
+                sender_id="ou_123",
+                message_type="text",
+                text="快速知晓",
+            )
+        )
+    )
+
+    assert channel.sent == []
+    assert len(channel.cards) == 1
+    assert channel.cards[0][1]["header"]["title"]["content"] == "快速知晓"
 
 
 def test_menu_action_starts_learning_with_card(monkeypatch) -> None:
@@ -571,4 +636,31 @@ def _add_deep_learning_content(session_local) -> None:
                     verification_status="verified",
                 )
             )
+        session.commit()
+
+
+def _add_quick_awareness_content(session_local) -> None:
+    with session_local() as session:
+        session.add(
+            Content(
+                user_id="ou_123",
+                original_url="https://mp.weixin.qq.com/s/news",
+                normalized_url="https://mp.weixin.qq.com/s/news",
+                source_platform="wechat_article",
+                source_type="direct",
+                title="AI 新闻",
+                source_text="完整正文",
+                confidence_level="A",
+                confidence_reason="ok",
+                queue_type="quick_awareness",
+                value_score=75,
+                timeliness_score=90,
+                summary="一条值得快速了解的 AI 新闻。",
+                created_at=datetime.combine(
+                    date.today(),
+                    datetime.min.time(),
+                    tzinfo=ZoneInfo("Asia/Shanghai"),
+                ),
+            )
+        )
         session.commit()

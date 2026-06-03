@@ -4,7 +4,7 @@ from datetime import date
 from app.channels.base import IncomingAction, IncomingMessage
 from app.channels.feishu import FeishuChannelAdapter
 from app.channels.feishu_actions import UNSUPPORTED_ACTION_REPLY, action_to_text
-from app.channels.feishu_cards import build_learning_card
+from app.channels.feishu_cards import build_learning_card, build_settings_card
 from app.models.base import SessionLocal, create_all_tables
 from app.models.message import ChannelMessage
 from app.jobs.repository import enqueue
@@ -42,6 +42,7 @@ LEARNING_COMMANDS = {
     "今晚跳过": skip_session,
 }
 ONBOARDING_COMMANDS = {"开始引导", "完善偏好", "跳过引导"}
+QUICK_AWARENESS_COMMANDS = {"快速知晓", "测试快速知晓简报"}
 
 
 async def handle_feishu_message(message: IncomingMessage) -> None:
@@ -152,7 +153,7 @@ async def _route_message(message: IncomingMessage) -> None:
             await _send_reply(message.chat_id, "目前没有可推送的深度学习内容。")
         return
 
-    if message.text.strip() == "测试快速知晓简报":
+    if message.text.strip() in QUICK_AWARENESS_COMMANDS:
         with SessionLocal() as session:
             delivery = await deliver_quick_awareness_digest(
                 session,
@@ -192,7 +193,7 @@ async def _route_message(message: IncomingMessage) -> None:
             session, user_id=message.sender_id, text=message.text
         )
     if preference_reply.handled:
-        await _send_reply(message.chat_id, preference_reply.text)
+        await _send_settings_reply(message.chat_id, preference_reply.text)
         return
 
     if extract_first_url(message.text):
@@ -320,6 +321,48 @@ async def _send_learning_reply(chat_id: str, reply: str) -> None:
                 record_audit(
                     session,
                     action="learning_card_fallback",
+                    entity_type="chat",
+                    entity_id=chat_id,
+                    reason=str(exc),
+                )
+                session.commit()
+    await _send_reply(chat_id, reply)
+
+
+async def _send_settings_reply(chat_id: str, reply: str) -> None:
+    card = build_settings_card(reply)
+    if card and hasattr(feishu_channel, "send_card"):
+        try:
+            await feishu_channel.send_card(chat_id, card)
+            with SessionLocal() as session:
+                record_trace(
+                    session,
+                    stage="real_world_action",
+                    event_type="settings_card_sent",
+                    output_summary=reply,
+                    metadata={"chat_id": chat_id},
+                )
+                record_audit(
+                    session,
+                    action="settings_card_sent",
+                    entity_type="chat",
+                    entity_id=chat_id,
+                    reason="Settings reply sent as Feishu interactive card.",
+                )
+                session.commit()
+            return
+        except Exception as exc:
+            with SessionLocal() as session:
+                record_trace(
+                    session,
+                    stage="real_world_action",
+                    event_type="settings_card_fallback",
+                    output_summary=str(exc),
+                    metadata={"chat_id": chat_id},
+                )
+                record_audit(
+                    session,
+                    action="settings_card_fallback",
                     entity_type="chat",
                     entity_id=chat_id,
                     reason=str(exc),
