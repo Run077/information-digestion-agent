@@ -8,6 +8,7 @@ from app.jobs.repository import enqueue
 from app.services.delivery_service import deliver_nightly_learning
 from app.services.digest_service import deliver_quick_awareness_digest
 from app.services.command_service import reply_for_text
+from app.services.feedback_service import handle_feedback_message
 from app.services.message_service import save_incoming_message
 from app.services.onboarding_service import (
     handle_onboarding_message,
@@ -141,6 +142,14 @@ async def handle_feishu_message(message: IncomingMessage) -> None:
             invitation = invite_on_first_link(session, message.sender_id)
         if invitation:
             await _send_reply(message.chat_id, invitation)
+        return
+
+    with SessionLocal() as session:
+        feedback_reply = handle_feedback_message(
+            session, user_id=message.sender_id, text=message.text
+        )
+    if feedback_reply.handled:
+        await _send_reply(message.chat_id, feedback_reply.text)
         return
 
     with SessionLocal() as session:

@@ -4,10 +4,15 @@ from sqlalchemy.orm import sessionmaker
 from app.channels.base import IncomingMessage
 from app.models.audit import AuditEvent
 from app.models.base import Base
+from app.models.content import Content
+from app.models.delivery import Delivery
+from app.models.feedback import FeedbackEvent
 from app.models.job import Job
 from app.models.profile import UserProfile
 from app.models.trace import TraceEvent
 import app.channels.feishu_runner as runner
+from app.models.base import utc_now
+from datetime import date
 
 
 class FakeFeishuChannel:
@@ -173,3 +178,144 @@ def test_help_during_onboarding_does_not_become_topic_answer(monkeypatch) -> Non
         assert profile.focus_topics == []
         assert profile.onboarding_step == "focus_topics"
         assert "当前可用指令" in channel.sent[0][1]
+
+
+def test_feedback_command_records_delivery_feedback(monkeypatch) -> None:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    session_local = sessionmaker(bind=engine, expire_on_commit=False)
+    monkeypatch.setattr(runner, "SessionLocal", session_local)
+    channel = FakeFeishuChannel()
+    monkeypatch.setattr(runner, "feishu_channel", channel, raising=False)
+    with session_local() as session:
+        session.add(
+            Content(
+                id=1,
+                user_id="ou_123",
+                original_url="https://example.com/1",
+                normalized_url="https://example.com/1",
+                source_platform="wechat_article",
+                source_type="direct",
+                title="资讯",
+                source_text="正文",
+                confidence_level="A",
+                confidence_reason="ok",
+                queue_type="quick_awareness",
+            )
+        )
+        session.add(
+            Delivery(
+                user_id="ou_123",
+                content_id=None,
+                learning_session_id=None,
+                delivery_type="quick_awareness_digest_test",
+                delivery_date=date(2026, 6, 3),
+                chat_id="oc_123",
+                status="sent",
+                sent_at=utc_now(),
+                payload_json={"content_ids": [1]},
+            )
+        )
+        session.commit()
+
+    import asyncio
+
+    asyncio.run(
+        runner.handle_feishu_message(
+            IncomingMessage(
+                channel="feishu",
+                external_message_id="om_feedback",
+                chat_id="oc_123",
+                sender_id="ou_123",
+                message_type="text",
+                text="有用 1",
+            )
+        )
+    )
+
+    with session_local() as session:
+        event = session.scalar(select(FeedbackEvent))
+        assert event is not None
+        assert event.feedback_type == "useful"
+        assert channel.sent == [("oc_123", "已记录：第 1 条，有用。")]
+
+
+def test_link_during_pending_category_correction_is_not_blocked(monkeypatch) -> None:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    session_local = sessionmaker(bind=engine, expire_on_commit=False)
+    monkeypatch.setattr(runner, "SessionLocal", session_local)
+    channel = FakeFeishuChannel()
+    monkeypatch.setattr(runner, "feishu_channel", channel, raising=False)
+    with session_local() as session:
+        session.add(
+            Content(
+                id=1,
+                user_id="ou_123",
+                original_url="https://example.com/1",
+                normalized_url="https://example.com/1",
+                source_platform="wechat_article",
+                source_type="direct",
+                title="资讯",
+                source_text="正文",
+                confidence_level="A",
+                confidence_reason="ok",
+                queue_type="quick_awareness",
+            )
+        )
+        session.add(
+            Delivery(
+                id=1,
+                user_id="ou_123",
+                content_id=None,
+                learning_session_id=None,
+                delivery_type="quick_awareness_digest_test",
+                delivery_date=date(2026, 6, 3),
+                chat_id="oc_123",
+                status="sent",
+                sent_at=utc_now(),
+                payload_json={"content_ids": [1]},
+            )
+        )
+        session.add(
+            FeedbackEvent(
+                user_id="ou_123",
+                content_id=1,
+                delivery_id=1,
+                delivery_type="quick_awareness_digest_test",
+                feedback_type="wrong_category",
+                position=1,
+                status="pending_correction",
+                raw_text="分类不对 1",
+            )
+        )
+        session.add(
+            UserProfile(
+                user_id="ou_123",
+                onboarding_status="completed",
+                onboarding_step="",
+            )
+        )
+        session.commit()
+
+    import asyncio
+
+    asyncio.run(
+        runner.handle_feishu_message(
+            IncomingMessage(
+                channel="feishu",
+                external_message_id="om_link_pending",
+                chat_id="oc_123",
+                sender_id="ou_123",
+                message_type="text",
+                text="https://mp.weixin.qq.com/s/new",
+            )
+        )
+    )
+
+    with session_local() as session:
+        assert session.scalar(select(Job)) is not None
+        pending = session.scalar(select(FeedbackEvent))
+        assert pending is not None
+        assert pending.status == "pending_correction"
+        assert channel.sent == [("oc_123", "已收下，正在整理。")]
