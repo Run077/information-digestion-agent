@@ -187,6 +187,34 @@ def test_help_during_onboarding_does_not_become_topic_answer(monkeypatch) -> Non
         assert "当前可用指令" in channel.sent[0][1]
 
 
+def test_version_command_returns_runtime_status(monkeypatch) -> None:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    session_local = sessionmaker(bind=engine, expire_on_commit=False)
+    monkeypatch.setattr(runner, "SessionLocal", session_local)
+    channel = FakeFeishuChannel()
+    monkeypatch.setattr(runner, "feishu_channel", channel, raising=False)
+
+    import asyncio
+
+    asyncio.run(
+        runner.handle_feishu_message(
+            IncomingMessage(
+                channel="feishu",
+                external_message_id="om_version",
+                chat_id="oc_123",
+                sender_id="ou_123",
+                message_type="text",
+                text="版本",
+            )
+        )
+    )
+
+    assert len(channel.sent) == 1
+    assert "当前运行版本" in channel.sent[0][1]
+    assert "卡片功能：已加载" in channel.sent[0][1]
+
+
 def test_feedback_command_records_delivery_feedback(monkeypatch) -> None:
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)

@@ -1,5 +1,7 @@
 import logging
+import subprocess
 from datetime import date
+from pathlib import Path
 
 from app.channels.base import IncomingAction, IncomingMessage
 from app.channels.feishu import FeishuChannelAdapter
@@ -137,6 +139,10 @@ async def handle_feishu_action(action: IncomingAction) -> None:
 
 
 async def _route_message(message: IncomingMessage) -> None:
+    if message.text.strip() == "版本":
+        await _send_reply(message.chat_id, _runtime_status_reply())
+        return
+
     if message.text.strip() == "查看学习题":
         with SessionLocal() as session:
             reply = preview_latest_learning_questions(session, message.sender_id)
@@ -253,6 +259,34 @@ async def _route_message(message: IncomingMessage) -> None:
 
     reply = reply_for_text(message.text)
     await _send_reply(message.chat_id, reply)
+
+
+def _runtime_status_reply() -> str:
+    project_root = Path(__file__).resolve().parents[2]
+    commit = _git_short_commit(project_root)
+    card_features = "已加载" if build_onboarding_card("第 1/3 题\n测试") else "未加载"
+    return (
+        "当前运行版本\n"
+        f"- 项目目录：{project_root}\n"
+        f"- Git 提交：{commit}\n"
+        f"- 卡片功能：{card_features}\n"
+        "- 预期最新提交：b1da685"
+    )
+
+
+def _git_short_commit(project_root: Path) -> str:
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=project_root,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=2,
+        )
+        return result.stdout.strip() or "unknown"
+    except Exception:
+        return "unknown"
 
 
 def _resolve_action_chat_id(session, action: IncomingAction) -> str:
